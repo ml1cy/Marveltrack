@@ -4,7 +4,7 @@ import * as entrypoint from "./src/worker/index.ts" with { type: "cf-worker" };
 // ---- Deployment settings: fill these in before `npm run deploy` (see README, "Deploying") ----
 // Hostname to serve the app on, e.g. "marvel.example.com". Its domain must be a zone on your
 // Cloudflare account; deploy creates the DNS record and certificate.
-const CUSTOM_DOMAIN = "";
+const CUSTOM_DOMAIN = "marvel.1cy.tech";
 // The id printed by `cf d1 create --name marveltrack`.
 const PRODUCTION_D1_ID = "";
 
