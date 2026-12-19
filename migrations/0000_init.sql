@@ -51,7 +51,7 @@ CREATE TABLE `import_rows` (
 --> statement-breakpoint
 CREATE TABLE `invites` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
-	`email` text NOT NULL,
+	`kind` text DEFAULT 'invite' NOT NULL,
 	`token_hash` text NOT NULL,
 	`user_id` integer,
 	`display_name` text,
@@ -61,12 +61,12 @@ CREATE TABLE `invites` (
 	`used_at` integer,
 	`revoked_at` integer,
 	`created_at` integer DEFAULT (unixepoch('subsec') * 1000) NOT NULL,
-	FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE set null,
+	FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade,
 	FOREIGN KEY (`invited_by`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE set null
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX `invites_token_hash_unique` ON `invites` (`token_hash`);--> statement-breakpoint
-CREATE INDEX `invites_email_idx` ON `invites` (`email`);--> statement-breakpoint
+CREATE INDEX `invites_user_idx` ON `invites` (`user_id`);--> statement-breakpoint
 CREATE TABLE `list_items` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	`list_id` integer NOT NULL,
@@ -89,17 +89,6 @@ CREATE TABLE `lists` (
 	FOREIGN KEY (`owner_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
-CREATE TABLE `login_tokens` (
-	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
-	`user_id` integer NOT NULL,
-	`token_hash` text NOT NULL,
-	`expires_at` integer NOT NULL,
-	`used_at` integer,
-	`created_at` integer DEFAULT (unixepoch('subsec') * 1000) NOT NULL,
-	FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade
-);
---> statement-breakpoint
-CREATE UNIQUE INDEX `login_tokens_token_hash_unique` ON `login_tokens` (`token_hash`);--> statement-breakpoint
 CREATE TABLE `parties` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	`host_id` integer,
@@ -250,7 +239,8 @@ CREATE TABLE `user_badges` (
 --> statement-breakpoint
 CREATE TABLE `users` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
-	`email` text,
+	`username` text,
+	`password_hash` text,
 	`display_name` text NOT NULL,
 	`emoji` text NOT NULL,
 	`avatar_url` text,
@@ -260,7 +250,7 @@ CREATE TABLE `users` (
 	`created_at` integer DEFAULT (unixepoch('subsec') * 1000) NOT NULL
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `users_email_unique` ON `users` (`email`);--> statement-breakpoint
+CREATE UNIQUE INDEX `users_username_unique` ON `users` (`username`);--> statement-breakpoint
 CREATE UNIQUE INDEX `users_import_code_unique` ON `users` (`import_code`);--> statement-breakpoint
 CREATE TABLE `watch_logs` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,

@@ -4,7 +4,9 @@ import { Layout } from "./components/Layout.tsx";
 import { Spinner } from "./components/ui.tsx";
 import { Home } from "./pages/Home.tsx";
 import { Login } from "./pages/Login.tsx";
-import { Verify } from "./pages/Verify.tsx";
+import { Account } from "./pages/Account.tsx";
+import { Join } from "./pages/Join.tsx";
+import { Setup } from "./pages/Setup.tsx";
 import { AdminLayout } from "./pages/admin/Admin.tsx";
 import { ImportReview } from "./pages/admin/ImportReview.tsx";
 import { Members } from "./pages/admin/Members.tsx";
@@ -24,7 +26,8 @@ function RequireAdmin() {
 
 const router = createBrowserRouter([
 	{ path: "/login", element: <Login /> },
-	{ path: "/auth/verify", element: <Verify /> },
+	{ path: "/setup", element: <Setup /> },
+	{ path: "/join", element: <Join /> },
 	{
 		element: <RequireUser />,
 		children: [
@@ -32,6 +35,7 @@ const router = createBrowserRouter([
 				element: <Layout />,
 				children: [
 					{ index: true, element: <Home /> },
+					{ path: "account", element: <Account /> },
 					{
 						path: "admin",
 						element: <RequireAdmin />,

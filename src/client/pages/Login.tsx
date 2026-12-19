@@ -1,16 +1,24 @@
-import { useState } from "react";
-import type { FormEvent } from "react";
-import { Navigate } from "react-router";
+import { cloneElement, useEffect, useId, useState } from "react";
+import type { FormEvent, ReactElement, ReactNode } from "react";
+import { Link, Navigate } from "react-router";
+import type { Me } from "../../shared/api.ts";
 import { api } from "../api.ts";
 import { useAuth } from "../auth.tsx";
 import { Button, ErrorNote, inputClass } from "../components/ui.tsx";
 
 export function Login() {
-	const { me } = useAuth();
-	const [email, setEmail] = useState("");
-	const [sent, setSent] = useState(false);
+	const { me, setMe } = useAuth();
+	const [username, setUsername] = useState("");
+	const [password, setPassword] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
+	const [setupOpen, setSetupOpen] = useState(false);
+
+	useEffect(() => {
+		api<{ available: boolean }>("GET", "/auth/setup")
+			.then((r) => setSetupOpen(r.available))
+			.catch((_error: unknown) => setSetupOpen(false));
+	}, []);
 
 	if (me) {
 		return <Navigate to="/" replace />;
@@ -21,8 +29,8 @@ export function Login() {
 		setBusy(true);
 		setError(null);
 		try {
-			await api("POST", "/auth/request", { email });
-			setSent(true);
+			const r = await api<{ user: Me }>("POST", "/auth/login", { username, password });
+			setMe(r.user);
 		} catch (error_) {
 			setError(error_ instanceof Error ? error_.message : "Something went wrong");
 		} finally {
@@ -32,49 +40,75 @@ export function Login() {
 
 	return (
 		<AuthShell>
-			{sent ? (
-				<div className="space-y-3 text-center">
-					<p className="text-4xl" aria-hidden>
-						📬
+			<form onSubmit={submit} className="space-y-4">
+				<Field label="Username">
+					<input
+						required
+						autoComplete="username"
+						autoCapitalize="none"
+						autoCorrect="off"
+						spellCheck={false}
+						value={username}
+						onChange={(e) => setUsername(e.target.value)}
+						className={inputClass}
+					/>
+				</Field>
+				<Field label="Password">
+					<input
+						type="password"
+						required
+						autoComplete="current-password"
+						value={password}
+						onChange={(e) => setPassword(e.target.value)}
+						className={inputClass}
+					/>
+				</Field>
+				<ErrorNote error={error} />
+				<Button type="submit" disabled={busy} className="w-full">
+					{busy ? "Signing in…" : "Sign in"}
+				</Button>
+				<p className="text-center text-xs text-muted">
+					Invite only. Forgot your password? Ask an admin for a reset link.
+				</p>
+				{setupOpen && (
+					<p className="text-center text-sm">
+						<Link to="/setup" className="font-semibold text-gold underline">
+							First-time setup
+						</Link>
 					</p>
-					<h2 className="text-lg font-semibold">Check your email</h2>
-					<p className="text-sm text-muted">
-						If <strong className="text-zinc-200">{email}</strong> belongs to a member, a sign-in
-						link is on its way. It expires in 15 minutes.
-					</p>
-					<Button variant="ghost" onClick={() => setSent(false)}>
-						Use a different email
-					</Button>
-				</div>
-			) : (
-				<form onSubmit={submit} className="space-y-4">
-					<label className="block space-y-1.5">
-						<span className="text-sm font-medium">Email</span>
-						<input
-							type="email"
-							required
-							autoComplete="email"
-							inputMode="email"
-							value={email}
-							onChange={(e) => setEmail(e.target.value)}
-							className={inputClass}
-							placeholder="you@example.com"
-						/>
-					</label>
-					<ErrorNote error={error} />
-					<Button type="submit" disabled={busy} className="w-full">
-						{busy ? "Sending…" : "Email me a sign-in link"}
-					</Button>
-					<p className="text-center text-xs text-muted">
-						Invite only. Ask an admin if you're not in yet.
-					</p>
-				</form>
-			)}
+				)}
+			</form>
 		</AuthShell>
 	);
 }
 
-export function AuthShell({ children }: { children: React.ReactNode }) {
+/** Label + input, with an optional hint linked through aria-describedby (not part of the name). */
+export function Field({
+	label,
+	hint,
+	children,
+}: {
+	label: string;
+	hint?: string;
+	children: ReactElement<{ "aria-describedby"?: string }>;
+}) {
+	const hintId = useId();
+	return (
+		<div className="space-y-1.5">
+			<label className="block space-y-1.5">
+				<span className="text-sm font-medium">{label}</span>
+				{hint ? cloneElement(children, { "aria-describedby": hintId }) : children}
+			</label>
+			{hint && (
+				<p id={hintId} className="text-xs text-muted">
+					{hint}
+				</p>
+			)}
+		</div>
+	);
+}
+
+export function AuthShell({ children }: { children: ReactNode }) {
 	return (
 		<div className="flex min-h-dvh items-center justify-center bg-[radial-gradient(ellipse_at_top,rgba(229,56,59,0.25),transparent_60%)] p-4">
 			<div className="w-full max-w-sm">

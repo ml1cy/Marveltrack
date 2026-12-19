@@ -9,7 +9,7 @@ export default defineConfig({
 			miniflare: {
 				bindings: {
 					TEST_MIGRATIONS: await readD1Migrations(path.join(import.meta.dirname, "migrations")),
-					BOOTSTRAP_ADMIN_EMAIL: "admin@example.test",
+					SETUP_CODE: "test-setup-code",
 					TMDB_API_KEY: "",
 				},
 			},

@@ -21,7 +21,7 @@ app.route("/auth", authRoutes);
 app.get("/me", requireUser, (c) => c.json({ user: c.var.user }));
 app.get("/members", requireUser, async (c) => {
 	const { results } = await c.env.DB.prepare(
-		"SELECT id, display_name AS displayName, emoji, avatar_url AS avatarUrl, role, email IS NOT NULL AS claimed FROM users ORDER BY id",
+		"SELECT id, display_name AS displayName, emoji, avatar_url AS avatarUrl, role, username IS NOT NULL AS claimed FROM users ORDER BY id",
 	).all();
 	return c.json({ members: results });
 });

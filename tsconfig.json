@@ -14,5 +14,7 @@
 		"noUncheckedIndexedAccess": true,
 		"skipLibCheck": true
 	},
-	"include": ["src/worker", "src/shared", "test", "cloudflare.config.ts", ".cloudflare/types"]
+	"include": ["src/worker", "src/shared", "test", "cloudflare.config.ts", ".cloudflare/types"],
+	// Unused since the switch to passwords; delete this file and this line.
+	"exclude": ["src/worker/auth/email.ts"]
 }

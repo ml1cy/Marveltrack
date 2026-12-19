@@ -15,5 +15,7 @@
 		"noUncheckedIndexedAccess": true,
 		"skipLibCheck": true
 	},
-	"include": ["src/client", "src/shared"]
+	"include": ["src/client", "src/shared"],
+	// Unused since the switch to passwords; delete this file and this line.
+	"exclude": ["src/client/pages/Verify.tsx"]
 }

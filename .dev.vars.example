@@ -1,5 +1,5 @@
 # Copy to .dev.vars for local development (never commit .dev.vars).
-# The email that claims the admin profile on first sign-in.
-BOOTSTRAP_ADMIN_EMAIL=you@example.com
+# One-time code for /setup, where the first admin creates their username and password.
+SETUP_CODE=change-me
 # TMDB v3 API key or v4 read access token. Leave empty to import without TMDB data.
 TMDB_API_KEY=

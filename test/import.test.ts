@@ -4,7 +4,7 @@ import { getDb } from "../src/worker/db/client.ts";
 import { runCommitBatch, runMatchBatch } from "../src/worker/import/service.ts";
 import { SEED_LIST } from "../src/worker/import/seed-list.ts";
 import { Tmdb } from "../src/worker/import/tmdb.ts";
-import { ADMIN_EMAIL, call, signIn } from "./helpers.ts";
+import { call, setupAdmin } from "./helpers.ts";
 
 const TODAY = "2026-12-19";
 
@@ -88,7 +88,7 @@ async function commitAll(cookie: string) {
 
 describe("import of the original list", () => {
 	it("loads 105 pending rows and blocks commit until every row is resolved", async () => {
-		const admin = await signIn(ADMIN_EMAIL);
+		const admin = await setupAdmin();
 		const summary = await call("GET", "/api/admin/import", { cookie: admin });
 		expect(summary.body.rows).toHaveLength(105);
 		expect(summary.body.counts.pending).toBe(105);
@@ -98,7 +98,7 @@ describe("import of the original list", () => {
 	});
 
 	it("imports without TMDB: titles, Season 1 for shows, and undated history", async () => {
-		const admin = await signIn(ADMIN_EMAIL);
+		const admin = await setupAdmin();
 		await call("GET", "/api/admin/import", { cookie: admin });
 		expect((await call("POST", "/api/admin/import/skip-matching", { cookie: admin })).status).toBe(
 			200,
@@ -162,7 +162,7 @@ describe("import of the original list", () => {
 	});
 
 	it("matches with TMDB, keeps ambiguous rows for review, and pulls seasons and episodes", async () => {
-		const admin = await signIn(ADMIN_EMAIL);
+		const admin = await setupAdmin();
 		await call("GET", "/api/admin/import", { cookie: admin });
 		const db = getDb(env.DB);
 		const tmdb = fakeTmdb();

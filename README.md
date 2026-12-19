@@ -2,7 +2,7 @@
 
 A private web app where a group of friends track which Marvel movies, shows, One-Shots and specials they've watched, rate them, rank them, and plan group watches. See [CLAUDE.md](CLAUDE.md) for the full product spec and build plan.
 
-**Status:** Phase 1 (Foundation) is done: invite-only magic-link sign-in, sessions, admin members & invites, and import of the original list with a TMDB review screen.
+**Status:** Phase 1 (Foundation) is done: invite links with username + password accounts, sessions, admin members, invites & password resets, and import of the original list with a TMDB review screen.
 
 ## Stack
 
@@ -16,16 +16,23 @@ migrations/   SQL migrations (drizzle-kit) + member seed
 test/         Workers-runtime tests (Vitest + @cloudflare/vitest-plugin)
 ```
 
+## How sign-in works
+
+- No email is involved. An admin opens **Admin**, makes an invite link for a member (or a new person), and sends it to them however they like (text, group chat).
+- The link works once and lasts 7 days. Opening it asks for a username and password; after that the member signs in with those.
+- Forgotten password: an admin makes a **Password reset link** (one use, 24 hours). Using it signs the member out everywhere else.
+- The very first admin account is made at `/setup`, which asks for the `SETUP_CODE` secret. The page stops working once an admin has a username.
+
 ## Local development
 
 ```sh
 npm install
-cp .dev.vars.example .dev.vars     # set BOOTSTRAP_ADMIN_EMAIL; TMDB_API_KEY is optional
+cp .dev.vars.example .dev.vars     # set SETUP_CODE; TMDB_API_KEY is optional
 npm run db:migrate:local
 npm run dev
 ```
 
-Sign in with the `BOOTSTRAP_ADMIN_EMAIL` address: it claims the admin profile (Ijaz). In development no email is sent; magic links are printed in the dev server's terminal (`[dev] login link: …`).
+Open the app, follow **First-time setup** on the sign-in page, enter your `SETUP_CODE`, and pick the admin's username and password (this claims the Ijaz profile).
 
 Then in **Admin → Import review**, either match the list on TMDB (needs `TMDB_API_KEY`) or choose **Import without TMDB**, then **Import titles**.
 
@@ -37,13 +44,24 @@ Then in **Admin → Import review**, either match the list on TMDB (needs `TMDB_
 | `npm run db:generate`             | Generate a migration after editing `src/worker/db/schema.ts` |
 | `npm run build`                   | Build Worker + SPA                                           |
 
-## Deploying
+## Deploying to your own domain
 
-1. `cf auth login`
-2. Create the database: `cf d1 create --name marveltrack`, then put its id in the production branch of the `DB` binding in `cloudflare.config.ts`.
-3. Apply migrations: `npm run db:migrate:remote -- <database-id>`
-4. Email: set up Cloudflare Email Service sending for a domain you own and change `EMAIL_FROM` in `cloudflare.config.ts` to an address on it.
-5. `npm run deploy`, then set the secrets: `cf workers secrets update BOOTSTRAP_ADMIN_EMAIL` and `cf workers secrets update TMDB_API_KEY`.
-6. Sign in with the bootstrap email, invite everyone from **Admin**, and run the import.
+The domain must be a zone on the same Cloudflare account (status Active). The app goes on a subdomain such as `marvel.example.com`; Cloudflare creates the DNS record and certificate for it.
+
+1. Sign in: `cf auth login` (add `--no-browser` on a remote machine).
+2. Create the database: `cf d1 create --name marveltrack`. Copy the `uuid` it prints into `PRODUCTION_D1_ID` at the top of `cloudflare.config.ts`.
+3. Set `CUSTOM_DOMAIN` at the top of `cloudflare.config.ts`, e.g. `"marvel.example.com"`.
+4. Create the tables and seed the members: `npm run db:migrate:remote -- <database-uuid>`
+5. Deploy: `npm run deploy`
+6. Set the secrets (each prompts for the value):
+   - `cf workers secrets update SETUP_CODE`: a long random string only you know, e.g. from `openssl rand -base64 24`.
+   - `cf workers secrets update TMDB_API_KEY`: optional, a TMDB "API Read Access Token" (v4) or v3 key from themoviedb.org → Settings → API.
+7. Open `https://<your domain>/setup`, enter the setup code, and choose your username and password.
+8. **Admin → Import review**: match on TMDB (or import without it), check the flagged rows, then **Import titles**.
+9. **Admin → Members & invites**: make an invite link for each person and send it to them.
+
+To ship changes later: run `npm run db:migrate:remote -- <database-uuid>` if there are new migrations, then `npm run deploy`.
+
+Passwords are hashed with PBKDF2-SHA256 (`PBKDF2_ITERATIONS` in `src/worker/lib/password.ts`, 50,000 by default) so a sign-in fits the Workers Free plan's 10 ms CPU limit. On the Paid plan you can raise it; existing passwords are upgraded the next time each person signs in.
 
 TMDB data and images are provided by TMDB; this product uses the TMDB API but is not endorsed or certified by TMDB.

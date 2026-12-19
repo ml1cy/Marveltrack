@@ -2,7 +2,7 @@ import { sha256Hex } from "../lib/crypto.ts";
 
 /**
  * Fixed-window counter in D1. Returns true when the request is allowed.
- * Keys are hashed so raw emails and IPs aren't stored in this table.
+ * Keys are hashed so raw usernames and IPs aren't stored in this table.
  */
 export async function hit(
 	d1: D1Database,
@@ -25,7 +25,11 @@ export async function hit(
 	return (row?.count ?? 1) <= limit;
 }
 
-export const MAGIC_LINK_LIMITS = {
-	perEmail: { limit: 5, windowMs: 15 * 60_000 },
-	perIp: { limit: 20, windowMs: 15 * 60_000 },
+const WINDOW = 15 * 60_000;
+
+export const LIMITS = {
+	loginPerUsername: { limit: 10, windowMs: WINDOW },
+	loginPerIp: { limit: 30, windowMs: WINDOW },
+	setupPerIp: { limit: 10, windowMs: WINDOW },
+	invitePerIp: { limit: 30, windowMs: WINDOW },
 } as const;

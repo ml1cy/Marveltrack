@@ -1,8 +1,8 @@
 import { env } from "cloudflare:workers";
 import app from "../src/worker/app.ts";
-import { devOutbox } from "../src/worker/auth/email.ts";
 
-export const ADMIN_EMAIL = "admin@example.test";
+export const SETUP_CODE = "test-setup-code";
+export const ADMIN = { username: "ijaz", password: "infinity-stones-6" };
 
 export type Res = { status: number; body: any; cookie: string | null };
 
@@ -32,29 +32,37 @@ export async function call(
 	return { status: res.status, body: text ? JSON.parse(text) : null, cookie };
 }
 
-export function lastLinkFor(email: string): string | undefined {
-	return devOutbox.findLast((m) => m.to === email)?.link;
-}
-
 export function tokenFrom(link: string): string {
 	return new URL(link).searchParams.get("token")!;
 }
 
-/** Request a magic link and verify it; returns the session cookie. */
-export async function signIn(email: string): Promise<string> {
-	const req = await call("POST", "/api/auth/request", { body: { email } });
-	if (req.status !== 200) {
-		throw new Error(`request failed: ${req.status}`);
-	}
-	const link = lastLinkFor(email);
-	if (!link) {
-		throw new Error(`no link sent to ${email}`);
-	}
-	const res = await call("POST", "/api/auth/verify", { body: { token: tokenFrom(link) } });
+/** First-run setup: claims the Ijaz admin profile and returns its session cookie. */
+export async function setupAdmin(): Promise<string> {
+	const res = await call("POST", "/api/auth/setup", { body: { code: SETUP_CODE, ...ADMIN } });
 	if (res.status !== 200 || !res.cookie) {
-		throw new Error(`verify failed: ${res.status}`);
+		throw new Error(`setup failed: ${res.status} ${JSON.stringify(res.body)}`);
 	}
 	return res.cookie;
+}
+
+export async function login(username: string, password: string): Promise<Res> {
+	return call("POST", "/api/auth/login", { body: { username, password } });
+}
+
+/** Admin creates an invite link; returns its token. */
+export async function invite(
+	adminCookie: string,
+	body: { userId?: number; displayName?: string; emoji?: string },
+): Promise<string> {
+	const res = await call("POST", "/api/admin/invites", { cookie: adminCookie, body });
+	if (res.status !== 201) {
+		throw new Error(`invite failed: ${res.status} ${JSON.stringify(res.body)}`);
+	}
+	return tokenFrom(res.body.link);
+}
+
+export async function accept(token: string, username: string | undefined, password: string) {
+	return call("POST", "/api/auth/invite/accept", { body: { token, username, password } });
 }
 
 export async function userIdByName(name: string): Promise<number> {

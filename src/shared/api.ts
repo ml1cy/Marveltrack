@@ -1,17 +1,49 @@
 // Request schemas and response types shared by the Worker and the SPA.
 import { z } from "zod";
 
-export const emailSchema = z.string().trim().toLowerCase().pipe(z.email().max(254));
+export const usernameSchema = z
+	.string()
+	.trim()
+	.toLowerCase()
+	.regex(
+		/^[a-z0-9][a-z0-9_.-]{2,23}$/,
+		"3–24 characters: letters, numbers, dot, dash or underscore",
+	);
 
-export const loginRequestSchema = z.object({ email: emailSchema });
+export const passwordSchema = z
+	.string()
+	.min(8, "At least 8 characters")
+	.max(128, "At most 128 characters");
 
-export const verifyRequestSchema = z.object({
-	token: z.string().min(20).max(200),
+export const loginRequestSchema = z.object({
+	username: z.string().trim().toLowerCase().min(1).max(24),
+	password: z.string().min(1).max(128),
+});
+
+const tokenSchema = z.string().min(20).max(200);
+
+export const invitePreviewSchema = z.object({ token: tokenSchema });
+
+export const acceptInviteSchema = z.object({
+	token: tokenSchema,
+	// Required for new accounts; ignored for password resets (the username stays).
+	username: usernameSchema.optional(),
+	password: passwordSchema,
+});
+
+export const setupSchema = z.object({
+	code: z.string().min(1).max(200),
+	username: usernameSchema,
+	password: passwordSchema,
+});
+
+export const changePasswordSchema = z.object({
+	currentPassword: z.string().min(1).max(128),
+	newPassword: passwordSchema,
 });
 
 export const createInviteSchema = z
 	.object({
-		email: emailSchema,
 		// Placeholder profile to claim, e.g. "Lucas 🥬", so imported history carries over.
 		userId: z.number().int().positive().optional(),
 		displayName: z.string().trim().min(1).max(40).optional(),
@@ -35,6 +67,7 @@ export type Role = "admin" | "member";
 
 export type Me = {
 	id: number;
+	username: string | null;
 	displayName: string;
 	emoji: string;
 	avatarUrl: string | null;
@@ -42,11 +75,27 @@ export type Me = {
 };
 
 export type AdminUser = Me & {
-	email: string | null;
 	claimed: boolean;
 	importCode: string | null;
-	pendingInvite: { id: number; email: string; expiresAt: number } | null;
+	pendingInvite: { id: number; kind: "invite" | "reset"; expiresAt: number } | null;
 };
+
+export type NewMemberInvite = {
+	id: number;
+	displayName: string | null;
+	emoji: string | null;
+	expiresAt: number;
+};
+
+export type InvitePreview = {
+	kind: "invite" | "reset";
+	displayName: string;
+	emoji: string;
+	// Set for password resets.
+	username: string | null;
+};
+
+export type CreatedLink = { id: number; link: string; expiresAt: number };
 
 export type ImportRowStatus =
 	| "pending"

@@ -1,121 +1,239 @@
+import type { Context } from "hono";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import { loginRequestSchema, verifyRequestSchema } from "../../shared/api.ts";
-import { sendLinkEmail } from "../auth/email.ts";
-import { MAGIC_LINK_LIMITS, hit } from "../auth/rate-limit.ts";
-import { createSession, destroySession } from "../auth/session.ts";
-import { claimBootstrapAdmin, findUserIdByEmail, getMe } from "../auth/users.ts";
+import {
+	acceptInviteSchema,
+	changePasswordSchema,
+	invitePreviewSchema,
+	loginRequestSchema,
+	setupSchema,
+} from "../../shared/api.ts";
+import type { InvitePreview } from "../../shared/api.ts";
+import { LIMITS, hit } from "../auth/rate-limit.ts";
+import { createSession, deleteSessions, destroySession, requireUser } from "../auth/session.ts";
+import {
+	claimFirstAdmin,
+	getMe,
+	isUniqueViolation,
+	setupAvailable,
+	usernameTaken,
+} from "../auth/users.ts";
 import type { AppEnv } from "../env.ts";
-import { background } from "../lib/background.ts";
-import { randomToken, sha256Hex } from "../lib/crypto.ts";
+import { sha256Hex } from "../lib/crypto.ts";
 import { parseBody } from "../lib/http.ts";
+import { hashPassword, needsRehash, safeEqualStrings, verifyPassword } from "../lib/password.ts";
 
-export const LOGIN_TOKEN_TTL_MS = 15 * 60_000;
+type Limit = { limit: number; windowMs: number };
+
+async function limit(c: Context<AppEnv>, key: string, { limit: max, windowMs }: Limit) {
+	if (!(await hit(c.env.DB, key, max, windowMs))) {
+		throw new HTTPException(429, { message: "Too many attempts. Try again in a few minutes." });
+	}
+}
+
+const ip = (c: Context<AppEnv>) => c.req.header("CF-Connecting-IP") ?? "unknown";
+
+type InviteRow = {
+	id: number;
+	kind: "invite" | "reset";
+	user_id: number | null;
+	display_name: string | null;
+	emoji: string | null;
+};
+
+async function findLiveInvite(d1: D1Database, token: string): Promise<InviteRow | null> {
+	return d1
+		.prepare(
+			`SELECT id, kind, user_id, display_name, emoji FROM invites
+			 WHERE token_hash = ?1 AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ?2`,
+		)
+		.bind(await sha256Hex(token), Date.now())
+		.first<InviteRow>();
+}
+
+const INVALID_LINK = "This link is invalid, already used, or expired. Ask an admin for a new one.";
 
 export const authRoutes = new Hono<AppEnv>()
-	.post("/request", async (c) => {
-		const { email } = await parseBody(c, loginRequestSchema);
-		const ip = c.req.header("CF-Connecting-IP") ?? "unknown";
-		const { perEmail, perIp } = MAGIC_LINK_LIMITS;
-		const ipOk = await hit(c.env.DB, `ip:${ip}`, perIp.limit, perIp.windowMs);
-		const emailOk = await hit(c.env.DB, `email:${email}`, perEmail.limit, perEmail.windowMs);
-		if (!ipOk || !emailOk) {
-			throw new HTTPException(429, { message: "Too many requests. Try again in a few minutes." });
+	.post("/login", async (c) => {
+		const { username, password } = await parseBody(c, loginRequestSchema);
+		await limit(c, `login-ip:${ip(c)}`, LIMITS.loginPerIp);
+		await limit(c, `login-user:${username}`, LIMITS.loginPerUsername);
+
+		const user = await c.env.DB.prepare("SELECT id, password_hash FROM users WHERE username = ?1")
+			.bind(username)
+			.first<{ id: number; password_hash: string | null }>();
+		// verifyPassword runs even for unknown usernames, so timing doesn't reveal which exist.
+		const ok = await verifyPassword(password, user?.password_hash ?? null);
+		if (!user || !user.password_hash || !ok) {
+			throw new HTTPException(401, { message: "Wrong username or password." });
 		}
-
-		const userId =
-			(await findUserIdByEmail(c.env.DB, email)) ?? (await claimBootstrapAdmin(c.env, email));
-		if (userId) {
-			const token = randomToken();
-			await c.env.DB.prepare(
-				"INSERT INTO login_tokens (user_id, token_hash, expires_at) VALUES (?1, ?2, ?3)",
-			)
-				.bind(userId, await sha256Hex(token), Date.now() + LOGIN_TOKEN_TTL_MS)
-				.run();
-			const link = `${new URL(c.req.url).origin}/auth/verify?token=${token}`;
-			await background(c, sendLinkEmail(c.env, { to: email, kind: "login", link }));
-		}
-		// Same answer whether or not the email belongs to a member (no account enumeration).
-		return c.json({ ok: true });
-	})
-
-	.post("/verify", async (c) => {
-		const { token } = await parseBody(c, verifyRequestSchema);
-		const hash = await sha256Hex(token);
-		const now = Date.now();
-		const db = c.env.DB;
-
-		const login = await db
-			.prepare(
-				`UPDATE login_tokens SET used_at = ?2
-				 WHERE token_hash = ?1 AND used_at IS NULL AND expires_at > ?2
-				 RETURNING user_id`,
-			)
-			.bind(hash, now)
-			.first<{ user_id: number }>();
-		if (login) {
-			await createSession(c, login.user_id);
-			return c.json({ user: await getMe(db, login.user_id) });
-		}
-
-		const invite = await db
-			.prepare(
-				`UPDATE invites SET used_at = ?2
-				 WHERE token_hash = ?1 AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ?2
-				 RETURNING id, email, user_id, display_name, emoji`,
-			)
-			.bind(hash, now)
-			.first<{
-				id: number;
-				email: string;
-				user_id: number | null;
-				display_name: string | null;
-				emoji: string | null;
-			}>();
-		if (!invite) {
-			throw new HTTPException(400, { message: "This link is invalid, already used, or expired." });
-		}
-
-		let userId = await findUserIdByEmail(db, invite.email);
-		let joined = false;
-		if (!userId && invite.user_id) {
-			const claimed = await db
-				.prepare(
-					"UPDATE users SET email = ?1, claimed_at = ?2 WHERE id = ?3 AND email IS NULL RETURNING id",
-				)
-				.bind(invite.email, now, invite.user_id)
-				.first<{ id: number }>();
-			if (!claimed) {
-				throw new HTTPException(409, { message: "That profile has already been claimed." });
-			}
-			userId = claimed.id;
-			joined = true;
-		} else if (!userId) {
-			const created = await db
-				.prepare(
-					`INSERT INTO users (email, display_name, emoji, claimed_at) VALUES (?1, ?2, ?3, ?4)
-					 RETURNING id`,
-				)
-				.bind(invite.email, invite.display_name ?? "New member", invite.emoji ?? "🦸", now)
-				.first<{ id: number }>();
-			if (!created) {
-				throw new HTTPException(500, { message: "Could not create profile" });
-			}
-			userId = created.id;
-			joined = true;
-		}
-
-		if (joined) {
-			await db
-				.prepare("INSERT INTO activity (user_id, type) VALUES (?1, 'joined')")
-				.bind(userId)
+		if (needsRehash(user.password_hash)) {
+			await c.env.DB.prepare("UPDATE users SET password_hash = ?1 WHERE id = ?2")
+				.bind(await hashPassword(password), user.id)
 				.run();
 		}
-		await createSession(c, userId);
-		return c.json({ user: await getMe(db, userId) });
+		await createSession(c, user.id);
+		return c.json({ user: await getMe(c.env.DB, user.id) });
 	})
 
 	.post("/logout", async (c) => {
 		await destroySession(c);
 		return c.json({ ok: true });
+	})
+
+	.post("/password", requireUser, async (c) => {
+		const { currentPassword, newPassword } = await parseBody(c, changePasswordSchema);
+		const me = c.var.user;
+		if (!me) {
+			throw new HTTPException(401, { message: "Sign in required" });
+		}
+		await limit(c, `password:${me.id}`, LIMITS.loginPerUsername);
+		const row = await c.env.DB.prepare("SELECT password_hash FROM users WHERE id = ?1")
+			.bind(me.id)
+			.first<{ password_hash: string | null }>();
+		if (!(await verifyPassword(currentPassword, row?.password_hash ?? null))) {
+			throw new HTTPException(400, { message: "Your current password isn't right." });
+		}
+		await c.env.DB.prepare("UPDATE users SET password_hash = ?1 WHERE id = ?2")
+			.bind(await hashPassword(newPassword), me.id)
+			.run();
+		await deleteSessions(c.env.DB, me.id, c.var.sessionId);
+		return c.json({ ok: true });
+	})
+
+	// ----- Invite and reset links (/join?token=…) -----
+
+	.post("/invite/preview", async (c) => {
+		const { token } = await parseBody(c, invitePreviewSchema);
+		await limit(c, `invite-ip:${ip(c)}`, LIMITS.invitePerIp);
+		const inv = await findLiveInvite(c.env.DB, token);
+		if (!inv) {
+			throw new HTTPException(400, { message: INVALID_LINK });
+		}
+		const target = inv.user_id ? await getMe(c.env.DB, inv.user_id) : null;
+		const preview: InvitePreview = {
+			kind: inv.kind,
+			displayName: target?.displayName ?? inv.display_name ?? "New member",
+			emoji: target?.emoji ?? inv.emoji ?? "🦸",
+			username: inv.kind === "reset" ? (target?.username ?? null) : null,
+		};
+		return c.json(preview);
+	})
+
+	.post("/invite/accept", async (c) => {
+		const body = await parseBody(c, acceptInviteSchema);
+		await limit(c, `invite-ip:${ip(c)}`, LIMITS.invitePerIp);
+		const db = c.env.DB;
+		const inv = await findLiveInvite(db, body.token);
+		if (!inv) {
+			throw new HTTPException(400, { message: INVALID_LINK });
+		}
+		const passwordHash = await hashPassword(body.password);
+		const now = Date.now();
+
+		if (inv.kind === "reset") {
+			if (!inv.user_id || !(await consume(db, inv.id, now))) {
+				throw new HTTPException(400, { message: INVALID_LINK });
+			}
+			await db
+				.prepare("UPDATE users SET password_hash = ?1 WHERE id = ?2")
+				.bind(passwordHash, inv.user_id)
+				.run();
+			await deleteSessions(db, inv.user_id);
+			await createSession(c, inv.user_id);
+			return c.json({ user: await getMe(db, inv.user_id) });
+		}
+
+		const username = body.username;
+		if (!username) {
+			throw new HTTPException(400, { message: "username: Pick a username" });
+		}
+		if (await usernameTaken(db, username)) {
+			throw new HTTPException(409, { message: "That username is taken." });
+		}
+		if (!(await consume(db, inv.id, now))) {
+			throw new HTTPException(400, { message: INVALID_LINK });
+		}
+
+		let userId: number;
+		try {
+			if (inv.user_id) {
+				const claimed = await db
+					.prepare(
+						`UPDATE users SET username = ?1, password_hash = ?2, claimed_at = ?3
+						 WHERE id = ?4 AND username IS NULL RETURNING id`,
+					)
+					.bind(username, passwordHash, now, inv.user_id)
+					.first<{ id: number }>();
+				if (!claimed) {
+					throw new HTTPException(409, { message: "That profile has already been claimed." });
+				}
+				userId = claimed.id;
+			} else {
+				const created = await db
+					.prepare(
+						`INSERT INTO users (username, password_hash, display_name, emoji, claimed_at)
+						 VALUES (?1, ?2, ?3, ?4, ?5) RETURNING id`,
+					)
+					.bind(username, passwordHash, inv.display_name ?? "New member", inv.emoji ?? "🦸", now)
+					.first<{ id: number }>();
+				if (!created) {
+					throw new HTTPException(500, { message: "Could not create your account." });
+				}
+				userId = created.id;
+			}
+		} catch (error) {
+			if (isUniqueViolation(error)) {
+				// Someone took the username in the meantime: give the link back.
+				await db.prepare("UPDATE invites SET used_at = NULL WHERE id = ?1").bind(inv.id).run();
+				throw new HTTPException(409, { message: "That username is taken." });
+			}
+			throw error;
+		}
+
+		await db
+			.prepare("INSERT INTO activity (user_id, type) VALUES (?1, 'joined')")
+			.bind(userId)
+			.run();
+		await createSession(c, userId);
+		return c.json({ user: await getMe(db, userId) });
+	})
+
+	// ----- First-run setup for the first admin -----
+
+	.get("/setup", async (c) => c.json({ available: await setupAvailable(c.env) }))
+
+	.post("/setup", async (c) => {
+		const body = await parseBody(c, setupSchema);
+		await limit(c, `setup-ip:${ip(c)}`, LIMITS.setupPerIp);
+		const code = c.env.SETUP_CODE?.trim() ?? "";
+		const codeOk = await safeEqualStrings(body.code.trim(), code);
+		if (!(await setupAvailable(c.env))) {
+			throw new HTTPException(409, { message: "Setup is already done. Sign in instead." });
+		}
+		if (!code || !codeOk) {
+			throw new HTTPException(403, { message: "That setup code isn't right." });
+		}
+		if (await usernameTaken(c.env.DB, body.username)) {
+			throw new HTTPException(409, { message: "That username is taken." });
+		}
+		const userId = await claimFirstAdmin(
+			c.env.DB,
+			body.username,
+			await hashPassword(body.password),
+		);
+		if (!userId) {
+			throw new HTTPException(409, { message: "Setup is already done. Sign in instead." });
+		}
+		await createSession(c, userId);
+		return c.json({ user: await getMe(c.env.DB, userId) });
 	});
+
+/** Marks a link used; false if someone else used it first. */
+async function consume(d1: D1Database, inviteId: number, now: number): Promise<boolean> {
+	const row = await d1
+		.prepare("UPDATE invites SET used_at = ?2 WHERE id = ?1 AND used_at IS NULL RETURNING id")
+		.bind(inviteId, now)
+		.first();
+	return row !== null;
+}

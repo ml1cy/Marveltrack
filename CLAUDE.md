@@ -8,14 +8,14 @@ A private web app where five friends track which Marvel movies, shows, One-Shots
 
 **Owner / first admin:** Ijaz (🥷🏿). **Members:** Lucas 🥬, Chuck 🏈, Ijaz 🥷🏿, Evan 🌲, Tyler 🐊. Each member's emoji is their avatar fallback and appears in the "who's seen it" matrix. The group may grow; nothing should hard-code five people.
 
-**Status:** Phase 1 (Foundation) built. Next: Phase 2 (Catalog & logging). See "Build notes" at the end for what was decided while building.
+**Status:** Phase 1 (Foundation) built, with username/password sign-in via invite links. Next: Phase 2 (Catalog & logging). See "Build notes" at the end for what was decided while building.
 
 ## Decisions (settled — don't re-ask)
 
 | Area            | Decision                                                                                                                                                                              |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Hosting         | Cloudflare: one Worker serving the API + static frontend (Workers static assets), D1 database, Cron Triggers, Queues optional                                                         |
-| Login           | Invite-only magic link by email. No passwords, no OAuth. Only invited emails can sign in                                                                                              |
+| Login           | Invite-only. An admin shares a one-time invite link; the invitee picks a username + password. No email, no OAuth. Admins make password-reset links                                    |
 | Admins          | Ijaz + anyone an admin promotes. Admins invite members, edit the catalog, review imports, set the Discord webhook                                                                     |
 | Catalog scope   | Everything on the original list: MCU, Fox X-Men, Sony Spider-Man/Venom, Blade trilogy, Elektra, Netflix Defenders shows, One-Shots, specials, plus upcoming titles with release dates |
 | Show tracking   | Per season **and** per episode                                                                                                                                                        |
@@ -39,7 +39,7 @@ A private web app where five friends track which Marvel movies, shows, One-Shots
 - **API:** Hono.
 - **Frontend:** React + Vite SPA (React Router), served as Workers static assets. Tailwind for styling. Mobile-first: the group will mostly use phones. Installable PWA.
 - **DB:** D1 (SQLite) with Drizzle ORM + drizzle-kit migrations.
-- **Email:** Cloudflare Email Service (sending) for magic links; fall back to Resend if sending isn't available on the account.
+- **Email:** none. Sign-in is username + password via invite links (see Build notes → Auth).
 - **Metadata:** TMDB API (titles, posters, runtimes, seasons, episodes, release dates, watch providers). API key in a Worker secret `TMDB_API_KEY`.
 - **Jobs:** Cron Trigger daily: refresh TMDB metadata + watch providers, flip upcoming titles to released, evaluate streak badges.
 - **Drag-and-drop (tier lists, queues):** dnd-kit.
@@ -47,6 +47,8 @@ A private web app where five friends track which Marvel movies, shows, One-Shots
 Secrets: `TMDB_API_KEY`, `SESSION_SECRET`, email provider key if Resend, `DISCORD_WEBHOOK_URL` (or stored in `settings` table, admin-editable).
 
 ## Auth flow
+
+> Superseded: the app now uses invite links + username/password, no email. See Build notes → Auth. The original magic-link plan is kept below for reference.
 
 1. Admin creates an invite for an email (optionally linked to an existing placeholder profile like "Lucas 🥬", so imported history carries over).
 2. Invitee gets an email with a one-time link (`/auth/verify?token=…`), valid 7 days for invites, 15 minutes for normal sign-in links.
@@ -327,12 +329,16 @@ Each phase ends deployable. Write tests for watch logic (rollup, unchecking, % c
 
 **Auth**
 
-- `SESSION_SECRET` isn't used: session ids are 32 random bytes and only their SHA-256 is stored (`sessions.id`). Same for login and invite tokens.
-- First admin: the `BOOTSTRAP_ADMIN_EMAIL` secret claims the unclaimed admin placeholder (Ijaz) on first sign-in, only while no admin has an email.
-- `/auth/verify` is an SPA page that POSTs the token, so link scanners that prefetch URLs can't burn single-use tokens.
-- Rate limit: 5 requests per email and 20 per IP per 15 minutes, as a D1 fixed-window counter (keys hashed).
+- Changed after Phase 1: username + password instead of email magic links. No email is sent anywhere; the "Auth flow" section above is superseded by this.
+- Invite links (`/join?token=…`, 7 days) and password-reset links (24 h) are rows in `invites` (`kind` = invite | reset), single use, token stored as SHA-256. Making a new link revokes the user's older live link of the same kind. Admins copy/share links themselves.
+- `/join` is an SPA page that POSTs the token, so link scanners that prefetch URLs can't burn it.
+- Usernames: lowercase, 3–24 chars `[a-z0-9_.-]`, unique. Passwords: 8–128 chars, PBKDF2-SHA256 via WebCrypto, 50k iterations (fits the Free plan CPU limit); the iteration count is stored per hash and lower counts are re-hashed on login.
+- First admin: `/setup` with the `SETUP_CODE` secret claims the unclaimed admin placeholder (Ijaz), only while no admin has a username.
+- Password change or reset deletes the user's other sessions. Login errors don't reveal whether a username exists.
+- Sessions: 32 random bytes in `mt_session`, only the SHA-256 stored (`sessions.id`), 30-day sliding expiry. `SESSION_SECRET` isn't used.
+- Rate limits (D1 fixed-window, keys hashed, per 15 min): login 10 per username / 30 per IP, setup 10 per IP, invite preview/accept 30 per IP.
 - CSRF: Hono `csrf()` on `/api/*` plus `SameSite=Lax` cookies.
-- In development (`APP_ENV` ≠ production) emails aren't sent; links are logged and kept in `devOutbox` for tests. Admins also get the invite link back to share directly. The Resend fallback isn't implemented yet.
+- Deploy config: `CUSTOM_DOMAIN` and `PRODUCTION_D1_ID` constants at the top of `cloudflare.config.ts`.
 
 **Import**
 

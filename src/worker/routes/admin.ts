@@ -1,39 +1,84 @@
+import type { Context } from "hono";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { createInviteSchema, updateRoleSchema } from "../../shared/api.ts";
-import type { AdminUser } from "../../shared/api.ts";
-import { sendLinkEmail } from "../auth/email.ts";
+import type { AdminUser, CreatedLink, NewMemberInvite } from "../../shared/api.ts";
 import { requireAdmin } from "../auth/session.ts";
 import type { AppEnv } from "../env.ts";
-import { background } from "../lib/background.ts";
 import { randomToken, sha256Hex } from "../lib/crypto.ts";
 import { parseBody, parseId } from "../lib/http.ts";
 import { importRoutes } from "./import.ts";
 
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60_000;
+export const RESET_TTL_MS = 24 * 60 * 60_000;
 
 type UserRow = {
 	id: number;
-	email: string | null;
+	username: string | null;
 	display_name: string;
 	emoji: string;
 	avatar_url: string | null;
 	role: "admin" | "member";
 	import_code: string | null;
-	claimed_at: number | null;
 };
 
 type InviteRow = {
 	id: number;
-	email: string;
+	kind: "invite" | "reset";
 	user_id: number | null;
 	display_name: string | null;
 	emoji: string | null;
 	expires_at: number;
 };
 
-const PENDING_INVITES = `SELECT id, email, user_id, display_name, emoji, expires_at FROM invites
+const PENDING_INVITES = `SELECT id, kind, user_id, display_name, emoji, expires_at FROM invites
 	WHERE used_at IS NULL AND revoked_at IS NULL AND expires_at > ?1 ORDER BY id DESC`;
+
+/** Creates a single-use link, revoking older live links of the same kind for the same profile. */
+async function createLink(
+	c: Context<AppEnv>,
+	opts: {
+		kind: "invite" | "reset";
+		userId: number | null;
+		displayName?: string;
+		emoji?: string;
+		ttlMs: number;
+	},
+): Promise<CreatedLink> {
+	const db = c.env.DB;
+	const now = Date.now();
+	if (opts.userId !== null) {
+		await db
+			.prepare(
+				`UPDATE invites SET revoked_at = ?1
+				 WHERE user_id = ?2 AND kind = ?3 AND used_at IS NULL AND revoked_at IS NULL`,
+			)
+			.bind(now, opts.userId, opts.kind)
+			.run();
+	}
+	const token = randomToken();
+	const expiresAt = now + opts.ttlMs;
+	const row = await db
+		.prepare(
+			`INSERT INTO invites (kind, token_hash, user_id, display_name, emoji, invited_by, expires_at)
+			 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) RETURNING id`,
+		)
+		.bind(
+			opts.kind,
+			await sha256Hex(token),
+			opts.userId,
+			opts.displayName ?? null,
+			opts.emoji ?? null,
+			c.var.user?.id ?? null,
+			expiresAt,
+		)
+		.first<{ id: number }>();
+	if (!row) {
+		throw new HTTPException(500, { message: "Could not create link" });
+	}
+	// Only the hash is stored, so this response is the one chance to see the link.
+	return { id: row.id, link: `${new URL(c.req.url).origin}/join?token=${token}`, expiresAt };
+}
 
 export const adminRoutes = new Hono<AppEnv>()
 	.use(requireAdmin)
@@ -49,86 +94,66 @@ export const adminRoutes = new Hono<AppEnv>()
 			const inv = invites.results.find((i) => i.user_id === u.id);
 			return {
 				id: u.id,
+				username: u.username,
 				displayName: u.display_name,
 				emoji: u.emoji,
 				avatarUrl: u.avatar_url,
 				role: u.role,
-				email: u.email,
-				claimed: u.email !== null,
+				claimed: u.username !== null,
 				importCode: u.import_code,
-				pendingInvite: inv ? { id: inv.id, email: inv.email, expiresAt: inv.expires_at } : null,
+				pendingInvite: inv ? { id: inv.id, kind: inv.kind, expiresAt: inv.expires_at } : null,
 			};
 		});
 		// Invites for brand-new members (not linked to an existing profile).
-		const newMemberInvites = invites.results
-			.filter((i) => i.user_id === null)
-			.map((i) => ({
-				id: i.id,
-				email: i.email,
-				displayName: i.display_name,
-				emoji: i.emoji,
-				expiresAt: i.expires_at,
-			}));
+		const newMemberInvites: Array<NewMemberInvite> = [];
+		for (const i of invites.results) {
+			if (i.user_id === null) {
+				newMemberInvites.push({
+					id: i.id,
+					displayName: i.display_name,
+					emoji: i.emoji,
+					expiresAt: i.expires_at,
+				});
+			}
+		}
 		return c.json({ users: result, invites: newMemberInvites });
 	})
 
 	.post("/invites", async (c) => {
 		const body = await parseBody(c, createInviteSchema);
-		const db = c.env.DB;
-		const now = Date.now();
-
-		const taken = await db
-			.prepare("SELECT 1 AS x FROM users WHERE email = ?1")
-			.bind(body.email)
-			.first();
-		if (taken) {
-			throw new HTTPException(409, { message: "That email already belongs to a member." });
-		}
-
 		if (body.userId !== undefined) {
-			const target = await db
-				.prepare("SELECT email FROM users WHERE id = ?1")
+			const target = await c.env.DB.prepare("SELECT username FROM users WHERE id = ?1")
 				.bind(body.userId)
-				.first<{ email: string | null }>();
+				.first<{ username: string | null }>();
 			if (!target) {
 				throw new HTTPException(404, { message: "Profile not found" });
 			}
-			if (target.email) {
+			if (target.username) {
 				throw new HTTPException(409, { message: "That profile has already been claimed." });
 			}
 		}
+		const link = await createLink(c, {
+			kind: "invite",
+			userId: body.userId ?? null,
+			displayName: body.displayName,
+			emoji: body.emoji,
+			ttlMs: INVITE_TTL_MS,
+		});
+		return c.json(link, 201);
+	})
 
-		// One live invite per email and per placeholder: revoke older ones.
-		await db
-			.prepare(
-				`UPDATE invites SET revoked_at = ?1
-				 WHERE used_at IS NULL AND revoked_at IS NULL AND (email = ?2 OR (user_id IS NOT NULL AND user_id = ?3))`,
-			)
-			.bind(now, body.email, body.userId ?? null)
-			.run();
-
-		const token = randomToken();
-		const expiresAt = now + INVITE_TTL_MS;
-		const row = await db
-			.prepare(
-				`INSERT INTO invites (email, token_hash, user_id, display_name, emoji, invited_by, expires_at)
-				 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) RETURNING id`,
-			)
-			.bind(
-				body.email,
-				await sha256Hex(token),
-				body.userId ?? null,
-				body.displayName ?? null,
-				body.emoji ?? null,
-				c.var.user?.id ?? null,
-				expiresAt,
-			)
-			.first<{ id: number }>();
-
-		const link = `${new URL(c.req.url).origin}/auth/verify?token=${token}`;
-		await background(c, sendLinkEmail(c.env, { to: body.email, kind: "invite", link }));
-		// The link is returned to the admin too, so it can be shared directly if email is slow.
-		return c.json({ id: row?.id, link, expiresAt }, 201);
+	.post("/users/:id/reset-link", async (c) => {
+		const id = parseId(c.req.param("id"));
+		const target = await c.env.DB.prepare("SELECT username FROM users WHERE id = ?1")
+			.bind(id)
+			.first<{ username: string | null }>();
+		if (!target) {
+			throw new HTTPException(404, { message: "User not found" });
+		}
+		if (!target.username) {
+			throw new HTTPException(409, { message: "They haven't joined yet. Send an invite instead." });
+		}
+		return c.json(await createLink(c, { kind: "reset", userId: id, ttlMs: RESET_TTL_MS }), 201);
 	})
 
 	.post("/invites/:id/revoke", async (c) => {

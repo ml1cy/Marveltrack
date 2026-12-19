@@ -19,7 +19,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 	useEffect(() => {
 		api<{ user: Me }>("GET", "/me")
 			.then((r) => setMe(r.user))
-			// 401 means signed out. Don't touch `me` here: a magic-link sign-in may have
+			// 401 means signed out. Don't touch `me` here: a sign-in (login, setup or join) may have
 			// completed while this request was in flight.
 			.catch((_error: unknown) => undefined)
 			.finally(() => setLoading(false));

@@ -10,7 +10,13 @@ export default defineConfig({
 	lint: {
 		extends: [workersLint],
 		env: workersLint.env,
-		ignorePatterns: [...(workersLint.ignorePatterns ?? []), "migrations/**"],
+		ignorePatterns: [
+			...(workersLint.ignorePatterns ?? []),
+			"migrations/**",
+			// Unused since the switch to passwords; delete these files and these lines.
+			"src/worker/auth/email.ts",
+			"src/client/pages/Verify.tsx",
+		],
 		overrides: [
 			{
 				// `import * as entrypoint` lets defineConfig infer the Worker's types.
@@ -46,6 +52,8 @@ export default defineConfig({
 					"typescript/no-unsafe-assignment": "off",
 					"typescript/no-unsafe-call": "off",
 					"typescript/no-unsafe-return": "off",
+					"typescript/no-unsafe-member-access": "off",
+					"typescript/no-unsafe-argument": "off",
 					"typescript/no-unsafe-type-assertion": "off",
 					"typescript/no-non-null-assertion": "off",
 					"typescript/consistent-type-imports": "off",

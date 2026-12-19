@@ -21,8 +21,10 @@ export type TargetType = (typeof TARGET_TYPES)[number];
 
 export const users = sqliteTable("users", {
 	id: integer("id").primaryKey({ autoIncrement: true }),
-	// Null for placeholder profiles that nobody has claimed yet.
-	email: text("email").unique(),
+	// Null for placeholder profiles that nobody has claimed yet. Stored lowercase.
+	username: text("username").unique(),
+	// PBKDF2 hash string (see src/worker/lib/password.ts); null until claimed.
+	passwordHash: text("password_hash"),
 	displayName: text("display_name").notNull(),
 	emoji: text("emoji").notNull(),
 	avatarUrl: text("avatar_url"),
@@ -35,14 +37,18 @@ export const users = sqliteTable("users", {
 	createdAt: createdAt(),
 });
 
+// Single-use links an admin shares. "invite": pick a username and password (claiming a
+// placeholder profile or creating a new one). "reset": set a new password for an existing account.
 export const invites = sqliteTable(
 	"invites",
 	{
 		id: integer("id").primaryKey({ autoIncrement: true }),
-		email: text("email").notNull(),
+		kind: text("kind", { enum: ["invite", "reset"] })
+			.notNull()
+			.default("invite"),
 		tokenHash: text("token_hash").notNull().unique(),
-		// Placeholder profile the invitee takes over (keeps imported history).
-		userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
+		// Placeholder to claim (invite) or account to reset (reset). Null: invite creates a new profile.
+		userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }),
 		// Used to create a new profile when the invite isn't linked to a placeholder.
 		displayName: text("display_name"),
 		emoji: text("emoji"),
@@ -52,19 +58,8 @@ export const invites = sqliteTable(
 		revokedAt: integer("revoked_at", { mode: "timestamp_ms" }),
 		createdAt: createdAt(),
 	},
-	(t) => [index("invites_email_idx").on(t.email)],
+	(t) => [index("invites_user_idx").on(t.userId)],
 );
-
-export const loginTokens = sqliteTable("login_tokens", {
-	id: integer("id").primaryKey({ autoIncrement: true }),
-	userId: integer("user_id")
-		.notNull()
-		.references(() => users.id, { onDelete: "cascade" }),
-	tokenHash: text("token_hash").notNull().unique(),
-	expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
-	usedAt: integer("used_at", { mode: "timestamp_ms" }),
-	createdAt: createdAt(),
-});
 
 export const sessions = sqliteTable(
 	"sessions",
@@ -80,7 +75,7 @@ export const sessions = sqliteTable(
 	(t) => [index("sessions_user_idx").on(t.userId)],
 );
 
-// Fixed-window counters for magic-link rate limiting.
+// Fixed-window counters for login/setup/invite rate limiting.
 export const rateLimits = sqliteTable("rate_limits", {
 	key: text("key").primaryKey(),
 	windowStart: integer("window_start").notNull(),

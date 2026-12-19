@@ -14,6 +14,7 @@ type SessionRow = {
 	session_id: string;
 	expires_at: number;
 	id: number;
+	username: string | null;
 	display_name: string;
 	emoji: string;
 	avatar_url: string | null;
@@ -29,6 +30,18 @@ function cookieOptions(c: Context<AppEnv>, maxAgeMs: number) {
 		path: "/",
 		maxAge: Math.floor(maxAgeMs / 1000),
 	};
+}
+
+/** Signs out every other device, e.g. after a password change or reset. */
+export async function deleteSessions(
+	d1: D1Database,
+	userId: number,
+	exceptId: string | null = null,
+) {
+	await d1
+		.prepare("DELETE FROM sessions WHERE user_id = ?1 AND id IS NOT ?2")
+		.bind(userId, exceptId)
+		.run();
 }
 
 export async function createSession(c: Context<AppEnv>, userId: number): Promise<void> {
@@ -53,12 +66,13 @@ export async function destroySession(c: Context<AppEnv>): Promise<void> {
 /** Loads the signed-in user (or null) into `c.var.user`. */
 export const loadSession: MiddlewareHandler<AppEnv> = async (c, next) => {
 	c.set("user", null);
+	c.set("sessionId", null);
 	const raw = getCookie(c, SESSION_COOKIE);
 	if (raw) {
 		const now = Date.now();
 		const id = await sha256Hex(raw);
 		const row = await c.env.DB.prepare(
-			`SELECT s.id AS session_id, s.expires_at, u.id, u.display_name, u.emoji, u.avatar_url, u.role
+			`SELECT s.id AS session_id, s.expires_at, u.id, u.username, u.display_name, u.emoji, u.avatar_url, u.role
 			 FROM sessions s JOIN users u ON u.id = s.user_id
 			 WHERE s.id = ?1 AND s.expires_at > ?2`,
 		)
@@ -66,6 +80,7 @@ export const loadSession: MiddlewareHandler<AppEnv> = async (c, next) => {
 			.first<SessionRow>();
 		if (row) {
 			c.set("user", toMe(row));
+			c.set("sessionId", id);
 			if (row.expires_at - now < SESSION_TTL_MS - EXTEND_AFTER_MS) {
 				await c.env.DB.prepare("UPDATE sessions SET expires_at = ?1 WHERE id = ?2")
 					.bind(now + SESSION_TTL_MS, id)
@@ -99,6 +114,7 @@ export const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
 function toMe(row: SessionRow): Me {
 	return {
 		id: row.id,
+		username: row.username,
 		displayName: row.display_name,
 		emoji: row.emoji,
 		avatarUrl: row.avatar_url,

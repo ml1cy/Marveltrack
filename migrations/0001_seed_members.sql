@@ -1,5 +1,5 @@
--- Placeholder profiles for the original group. No emails: each person claims
--- their profile by accepting an invite linked to it (Ijaz claims via BOOTSTRAP_ADMIN_EMAIL).
+-- Placeholder profiles for the original group. Nobody has an account yet: each person claims
+-- their profile through an invite link linked to it (Ijaz claims via /setup and SETUP_CODE).
 INSERT INTO `users` (`display_name`, `emoji`, `role`, `import_code`) VALUES
 	('Lucas', '🥬', 'member', 'L'),
 	('Chuck', '🏈', 'member', 'C'),

@@ -1,6 +1,6 @@
 {
-	"id": "c1d3b2c8-7337-4d9e-a58d-b3ec8ded4170",
-	"prevId": "4300e6ad-dc77-4d09-bc7c-6f1a3c857ccc",
+	"id": "7d0de285-24cb-4b29-aed7-9db80dfeafdc",
+	"prevId": "3717a289-f757-48b3-97bd-898fd67a0dbe",
 	"version": "6",
 	"dialect": "sqlite",
 	"tables": {
@@ -337,12 +337,13 @@
 					"notNull": true,
 					"autoincrement": true
 				},
-				"email": {
-					"name": "email",
+				"kind": {
+					"name": "kind",
 					"type": "text",
 					"primaryKey": false,
 					"notNull": true,
-					"autoincrement": false
+					"autoincrement": false,
+					"default": "'invite'"
 				},
 				"token_hash": {
 					"name": "token_hash",
@@ -415,9 +416,9 @@
 					"columns": ["token_hash"],
 					"isUnique": true
 				},
-				"invites_email_idx": {
-					"name": "invites_email_idx",
-					"columns": ["email"],
+				"invites_user_idx": {
+					"name": "invites_user_idx",
+					"columns": ["user_id"],
 					"isUnique": false
 				}
 			},
@@ -429,7 +430,7 @@
 					"tableTo": "users",
 					"columnsTo": ["id"],
 					"onUpdate": "no action",
-					"onDelete": "set null"
+					"onDelete": "cascade"
 				},
 				"invites_invited_by_users_id_fk": {
 					"name": "invites_invited_by_users_id_fk",
@@ -575,75 +576,6 @@
 					"name": "lists_owner_id_users_id_fk",
 					"tableFrom": "lists",
 					"columnsFrom": ["owner_id"],
-					"tableTo": "users",
-					"columnsTo": ["id"],
-					"onUpdate": "no action",
-					"onDelete": "cascade"
-				}
-			},
-			"compositePrimaryKeys": {},
-			"uniqueConstraints": {},
-			"checkConstraints": {}
-		},
-		"login_tokens": {
-			"name": "login_tokens",
-			"columns": {
-				"id": {
-					"name": "id",
-					"type": "integer",
-					"primaryKey": true,
-					"notNull": true,
-					"autoincrement": true
-				},
-				"user_id": {
-					"name": "user_id",
-					"type": "integer",
-					"primaryKey": false,
-					"notNull": true,
-					"autoincrement": false
-				},
-				"token_hash": {
-					"name": "token_hash",
-					"type": "text",
-					"primaryKey": false,
-					"notNull": true,
-					"autoincrement": false
-				},
-				"expires_at": {
-					"name": "expires_at",
-					"type": "integer",
-					"primaryKey": false,
-					"notNull": true,
-					"autoincrement": false
-				},
-				"used_at": {
-					"name": "used_at",
-					"type": "integer",
-					"primaryKey": false,
-					"notNull": false,
-					"autoincrement": false
-				},
-				"created_at": {
-					"name": "created_at",
-					"type": "integer",
-					"primaryKey": false,
-					"notNull": true,
-					"autoincrement": false,
-					"default": "(unixepoch('subsec') * 1000)"
-				}
-			},
-			"indexes": {
-				"login_tokens_token_hash_unique": {
-					"name": "login_tokens_token_hash_unique",
-					"columns": ["token_hash"],
-					"isUnique": true
-				}
-			},
-			"foreignKeys": {
-				"login_tokens_user_id_users_id_fk": {
-					"name": "login_tokens_user_id_users_id_fk",
-					"tableFrom": "login_tokens",
-					"columnsFrom": ["user_id"],
 					"tableTo": "users",
 					"columnsTo": ["id"],
 					"onUpdate": "no action",
@@ -1581,8 +1513,15 @@
 					"notNull": true,
 					"autoincrement": true
 				},
-				"email": {
-					"name": "email",
+				"username": {
+					"name": "username",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false,
+					"autoincrement": false
+				},
+				"password_hash": {
+					"name": "password_hash",
 					"type": "text",
 					"primaryKey": false,
 					"notNull": false,
@@ -1641,9 +1580,9 @@
 				}
 			},
 			"indexes": {
-				"users_email_unique": {
-					"name": "users_email_unique",
-					"columns": ["email"],
+				"users_username_unique": {
+					"name": "users_username_unique",
+					"columns": ["username"],
 					"isUnique": true
 				},
 				"users_import_code_unique": {

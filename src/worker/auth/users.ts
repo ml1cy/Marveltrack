@@ -2,6 +2,7 @@ import type { Me } from "../../shared/api.ts";
 
 type UserRow = {
 	id: number;
+	username: string | null;
 	display_name: string;
 	emoji: string;
 	avatar_url: string | null;
@@ -10,12 +11,13 @@ type UserRow = {
 
 export async function getMe(d1: D1Database, id: number): Promise<Me | null> {
 	const row = await d1
-		.prepare("SELECT id, display_name, emoji, avatar_url, role FROM users WHERE id = ?1")
+		.prepare("SELECT id, username, display_name, emoji, avatar_url, role FROM users WHERE id = ?1")
 		.bind(id)
 		.first<UserRow>();
 	return row
 		? {
 				id: row.id,
+				username: row.username,
 				displayName: row.display_name,
 				emoji: row.emoji,
 				avatarUrl: row.avatar_url,
@@ -24,44 +26,59 @@ export async function getMe(d1: D1Database, id: number): Promise<Me | null> {
 		: null;
 }
 
-export async function findUserIdByEmail(d1: D1Database, email: string): Promise<number | null> {
+export async function usernameTaken(d1: D1Database, username: string): Promise<boolean> {
 	const row = await d1
-		.prepare("SELECT id FROM users WHERE email = ?1")
-		.bind(email)
-		.first<{ id: number }>();
-	return row?.id ?? null;
+		.prepare("SELECT 1 AS x FROM users WHERE username = ?1")
+		.bind(username)
+		.first();
+	return row !== null;
+}
+
+export function isUniqueViolation(err: unknown): boolean {
+	return err instanceof Error && /UNIQUE constraint failed/i.test(err.message);
+}
+
+/** Whether /setup can still claim the first admin: a code is configured and no admin has an account. */
+export async function setupAvailable(env: Env): Promise<boolean> {
+	if (!env.SETUP_CODE?.trim()) {
+		return false;
+	}
+	const row = await env.DB.prepare(
+		"SELECT 1 AS x FROM users WHERE role = 'admin' AND username IS NOT NULL",
+	).first();
+	return row === null;
 }
 
 /**
- * First sign-in by BOOTSTRAP_ADMIN_EMAIL claims the unclaimed admin placeholder (Ijaz),
- * but only while no admin has an email yet. Returns the claimed user id.
+ * Claims the first unclaimed admin placeholder (Ijaz), or creates an admin if none exists.
+ * Only succeeds while no admin has an account. Returns the user id.
  */
-export async function claimBootstrapAdmin(env: Env, email: string): Promise<number | null> {
-	const bootstrap = env.BOOTSTRAP_ADMIN_EMAIL?.trim().toLowerCase();
-	if (!bootstrap || bootstrap !== email) {
-		return null;
-	}
+export async function claimFirstAdmin(
+	d1: D1Database,
+	username: string,
+	passwordHash: string,
+): Promise<number | null> {
 	const now = Date.now();
-	const claimed = await env.DB.prepare(
-		`UPDATE users SET email = ?1, claimed_at = ?2
-		 WHERE id = (SELECT id FROM users WHERE role = 'admin' AND email IS NULL ORDER BY id LIMIT 1)
-		   AND NOT EXISTS (SELECT 1 FROM users WHERE role = 'admin' AND email IS NOT NULL)
-		 RETURNING id`,
-	)
-		.bind(email, now)
+	const claimed = await d1
+		.prepare(
+			`UPDATE users SET username = ?1, password_hash = ?2, claimed_at = ?3
+			 WHERE id = (SELECT id FROM users WHERE role = 'admin' AND username IS NULL ORDER BY id LIMIT 1)
+			   AND NOT EXISTS (SELECT 1 FROM users WHERE role = 'admin' AND username IS NOT NULL)
+			 RETURNING id`,
+		)
+		.bind(username, passwordHash, now)
 		.first<{ id: number }>();
 	if (claimed) {
 		return claimed.id;
 	}
-
-	// No placeholder left and no admin at all: create one.
-	const created = await env.DB.prepare(
-		`INSERT INTO users (email, display_name, emoji, role, claimed_at)
-		 SELECT ?1, 'Admin', '🛡️', 'admin', ?2
-		 WHERE NOT EXISTS (SELECT 1 FROM users WHERE role = 'admin')
-		 RETURNING id`,
-	)
-		.bind(email, now)
+	const created = await d1
+		.prepare(
+			`INSERT INTO users (username, password_hash, display_name, emoji, role, claimed_at)
+			 SELECT ?1, ?2, 'Admin', '🛡️', 'admin', ?3
+			 WHERE NOT EXISTS (SELECT 1 FROM users WHERE role = 'admin')
+			 RETURNING id`,
+		)
+		.bind(username, passwordHash, now)
 		.first<{ id: number }>();
 	return created?.id ?? null;
 }
