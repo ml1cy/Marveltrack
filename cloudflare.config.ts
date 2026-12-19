@@ -6,7 +6,7 @@ import * as entrypoint from "./src/worker/index.ts" with { type: "cf-worker" };
 // Cloudflare account; deploy creates the DNS record and certificate.
 const CUSTOM_DOMAIN = "marvel.1cy.tech";
 // The id printed by `cf d1 create --name marveltrack`.
-const PRODUCTION_D1_ID = "";
+const PRODUCTION_D1_ID = "b33a937c-7dff-4b3b-a488-40dff3da8544";
 
 // Fixed id for the local D1 simulation so `npm run db:migrate:local` and `cf dev` share one database.
 export const LOCAL_D1_ID = "00000000-0000-4000-8000-00000000d1d1";
