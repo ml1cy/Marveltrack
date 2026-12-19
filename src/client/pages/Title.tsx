@@ -2,7 +2,9 @@ import { useState } from "react";
 import { Link, useParams } from "react-router";
 import type {
 	EpisodeDetail,
+	Listed,
 	Member,
+	OpinionTarget,
 	MemberWatch,
 	SeasonDetail,
 	TitleDetail,
@@ -177,6 +179,19 @@ export function TitlePage() {
 			<ErrorNote error={actionError} />
 
 			{title.kind !== "show" && released && <TitleWatches data={data} actions={actions} />}
+
+			{data.listed && (
+				<Card className="space-y-2">
+					<h2 className="text-sm font-semibold tracking-wide text-muted uppercase">
+						Watch it together
+					</h2>
+					<ListButtons
+						target={{ targetType: "title", targetId: title.id }}
+						listed={data.listed}
+						onChanged={reload}
+					/>
+				</Card>
+			)}
 
 			{data.rating && released && (
 				<Card>
@@ -464,6 +479,12 @@ function Season({
 				</div>
 			)}
 
+			<ListButtons
+				target={{ targetType: "season", targetId: season.id }}
+				listed={season.listed}
+				onChanged={onRatingChanged}
+			/>
+
 			{season.myLogs.length > 0 && (
 				<details className="text-sm">
 					<summary className="cursor-pointer text-muted">Your season watches</summary>
@@ -507,5 +528,66 @@ function Episode({
 				<span className="text-xs text-muted tabular-nums">{episode.runtimeMin}m</span>
 			)}
 		</li>
+	);
+}
+
+const chip = (on: boolean) =>
+	`inline-flex min-h-9 items-center gap-1 rounded-full border px-3 text-sm font-medium disabled:opacity-50 ${on ? "border-gold bg-gold/10 text-gold" : "border-line text-zinc-300 hover:border-zinc-500"}`;
+
+/** Add to / remove from the group queue and your own list, or plan a party for it. */
+function ListButtons({
+	target,
+	listed,
+	onChanged,
+}: {
+	target: OpinionTarget;
+	listed: Listed;
+	onChanged: () => void;
+}) {
+	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState<string | null>(null);
+
+	async function toggle(list: "group" | "mine") {
+		setBusy(true);
+		setError(null);
+		const itemId = listed[list];
+		try {
+			await (itemId === null
+				? api("POST", "/lists/items", { list, ...target })
+				: api("DELETE", `/lists/items/${itemId}`));
+		} catch (error_) {
+			setError(error_ instanceof Error ? error_.message : "That didn't work");
+		}
+		setBusy(false);
+		onChanged();
+	}
+
+	return (
+		<div className="space-y-2">
+			<div className="flex flex-wrap gap-2">
+				<button
+					type="button"
+					disabled={busy}
+					aria-pressed={listed.group !== null}
+					onClick={() => void toggle("group")}
+					className={chip(listed.group !== null)}
+				>
+					{listed.group !== null ? "✓ In the group queue" : "＋ Group queue"}
+				</button>
+				<button
+					type="button"
+					disabled={busy}
+					aria-pressed={listed.mine !== null}
+					onClick={() => void toggle("mine")}
+					className={chip(listed.mine !== null)}
+				>
+					{listed.mine !== null ? "✓ On my list" : "＋ My list"}
+				</button>
+				<Link to={`/parties?new=${target.targetType}:${target.targetId}`} className={chip(false)}>
+					🍿 Plan a party
+				</Link>
+			</div>
+			<ErrorNote error={error} />
+		</div>
 	);
 }

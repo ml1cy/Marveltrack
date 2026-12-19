@@ -30,6 +30,11 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
 	return data as T;
 }
 
+/** A request whose response body isn't needed. */
+export async function send(method: string, path: string, body?: unknown): Promise<void> {
+	await api<unknown>(method, path, body);
+}
+
 function safeJson(text: string): unknown {
 	try {
 		return JSON.parse(text);

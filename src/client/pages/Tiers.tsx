@@ -33,6 +33,7 @@ import type {
 import { FRANCHISES, TIERS, isFranchise } from "../../shared/api.ts";
 import { api } from "../api.ts";
 import { useAuth } from "../auth.tsx";
+import { Sheet, itemLabel } from "../components/items.tsx";
 import { Button, Card, ErrorNote, Heading, Spinner, fieldClass } from "../components/ui.tsx";
 import { Poster, profilePath } from "../components/watch.tsx";
 import { useApi } from "../useApi.ts";
@@ -52,8 +53,6 @@ const keyOf = (i: Pick<TierItem, "targetType" | "targetId">) => `${i.targetType}
 const isTier = (v: string): v is Tier => TIERS.some((t) => t === v);
 const isContainer = (v: string): v is ContainerId => v === "tray" || isTier(v);
 const CONTAINERS: ReadonlyArray<ContainerId> = [...TIERS, "tray"];
-const itemLabel = (i: TierItem) =>
-	i.seasonNumber === null ? i.name : `${i.name} S${i.seasonNumber}`;
 
 const tab = ({ isActive }: { isActive: boolean }) =>
 	`rounded-lg px-3 py-2 text-sm font-medium ${isActive ? "bg-panel-2 text-white" : "text-muted hover:text-white"}`;
@@ -441,49 +440,6 @@ function SortableTile({
 		>
 			<Tile item={item} />
 		</button>
-	);
-}
-
-function Sheet({
-	title,
-	onClose,
-	children,
-}: {
-	title: string;
-	onClose: () => void;
-	children: ReactNode;
-}) {
-	useEffect(() => {
-		const onKey = (e: globalThis.KeyboardEvent) => e.key === "Escape" && onClose();
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
-	}, [onClose]);
-	return (
-		<div
-			className="fixed inset-0 z-30 flex items-end justify-center bg-black/60 sm:items-center"
-			onClick={onClose}
-		>
-			<div
-				role="dialog"
-				aria-modal="true"
-				aria-label={title}
-				onClick={(e) => e.stopPropagation()}
-				className="w-full max-w-md space-y-3 rounded-t-2xl border border-line bg-panel p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:rounded-2xl"
-			>
-				<div className="flex items-center gap-2">
-					<h2 className="mr-auto font-display text-2xl tracking-wide uppercase">{title}</h2>
-					<button
-						type="button"
-						onClick={onClose}
-						aria-label="Close"
-						className="rounded px-2 py-1 text-muted hover:text-white"
-					>
-						✕
-					</button>
-				</div>
-				{children}
-			</div>
-		</div>
 	);
 }
 

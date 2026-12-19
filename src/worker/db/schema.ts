@@ -201,12 +201,21 @@ export const tierEntries = sqliteTable(
 
 // ---------- Together ----------
 
-export const lists = sqliteTable("lists", {
-	id: integer("id").primaryKey({ autoIncrement: true }),
-	kind: text("kind", { enum: ["group", "personal"] }).notNull(),
-	ownerId: integer("owner_id").references(() => users.id, { onDelete: "cascade" }),
-	name: text("name").notNull(),
-});
+export const lists = sqliteTable(
+	"lists",
+	{
+		id: integer("id").primaryKey({ autoIncrement: true }),
+		kind: text("kind", { enum: ["group", "personal"] }).notNull(),
+		ownerId: integer("owner_id").references(() => users.id, { onDelete: "cascade" }),
+		name: text("name").notNull(),
+	},
+	// One personal list per member, created on first use.
+	(t) => [
+		uniqueIndex("lists_personal_owner_idx")
+			.on(t.ownerId)
+			.where(sql`kind = 'personal'`),
+	],
+);
 
 export const listItems = sqliteTable(
 	"list_items",
@@ -222,7 +231,10 @@ export const listItems = sqliteTable(
 		position: integer("position").notNull(),
 		createdAt: createdAt(),
 	},
-	(t) => [index("list_items_list_idx").on(t.listId, t.position)],
+	(t) => [
+		index("list_items_list_idx").on(t.listId, t.position),
+		uniqueIndex("list_items_target_idx").on(t.listId, t.targetType, t.targetId),
+	],
 );
 
 export const polls = sqliteTable("polls", {
@@ -273,6 +285,9 @@ export const parties = sqliteTable("parties", {
 	status: text("status", { enum: ["planned", "completed", "cancelled"] })
 		.notNull()
 		.default("planned"),
+	// The poll this party was planned from, if any.
+	pollId: integer("poll_id").references(() => polls.id, { onDelete: "set null" }),
+	completedAt: integer("completed_at", { mode: "timestamp_ms" }),
 	createdAt: createdAt(),
 });
 

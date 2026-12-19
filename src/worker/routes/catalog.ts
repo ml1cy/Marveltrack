@@ -22,6 +22,7 @@ import { requireUser } from "../auth/session.ts";
 import type { AppEnv } from "../env.ts";
 import { parseBody, parseId } from "../lib/http.ts";
 import { loadTitleRatings, ratingSummary } from "../opinions/service.ts";
+import { listedForTitle } from "../together/service.ts";
 import {
 	findMember,
 	loadLogs,
@@ -122,7 +123,7 @@ catalogRoutes.get("/titles/:slug", requireUser, async (c) => {
 		throw new HTTPException(404, { message: "Title not found" });
 	}
 
-	const [members, seasons, logs, mine, episodeRows, ratings] = await Promise.all([
+	const [members, seasons, logs, mine, episodeRows, ratings, listed] = await Promise.all([
 		loadMembers(d1),
 		loadSeasons(d1, title.id),
 		loadLogs(d1, { titleId: title.id }),
@@ -149,6 +150,7 @@ catalogRoutes.get("/titles/:slug", requireUser, async (c) => {
 			.bind(title.id, user.id)
 			.all<EpisodeRow>(),
 		loadTitleRatings(d1, title.id),
+		listedForTitle(d1, user.id, title.id),
 	]);
 
 	const today = todayUtc();
@@ -199,6 +201,7 @@ catalogRoutes.get("/titles/:slug", requireUser, async (c) => {
 				user.id,
 				seasonWatchCount(s, myUserLogs) > 0,
 			),
+			listed: listed({ targetType: "season", targetId: s.id }),
 		};
 	});
 
@@ -213,6 +216,7 @@ catalogRoutes.get("/titles/:slug", requireUser, async (c) => {
 	}
 
 	return c.json<TitleDetail>({
+		listed: title.kind === "show" ? null : listed({ targetType: "title", targetId: title.id }),
 		rating:
 			title.kind === "show"
 				? null

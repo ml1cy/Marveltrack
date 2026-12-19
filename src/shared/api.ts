@@ -247,11 +247,14 @@ export type SeasonDetail = {
 	myDatedLogs: number;
 	episodes: Array<EpisodeDetail>;
 	rating: RatingSummary;
+	listed: Listed;
 };
 
 export type TitleDetail = {
 	// Ratings for a non-show title; seasons carry their own.
 	rating: RatingSummary | null;
+	// Non-show titles: whether it's on the group queue / the viewer's list.
+	listed: Listed | null;
 	title: Omit<CatalogTitle, "seen" | "releasedSeasons"> & {
 		saga: string | null;
 		overview: string | null;
@@ -377,3 +380,135 @@ export type ProfileReview = Review &
 		posterPath: string | null;
 		viewerWatched: boolean;
 	};
+
+// ---------- Together: lists, polls & watch parties ----------
+
+/** A rankable unit with what pickers and cards need, plus who has watched it. */
+export type CatalogItem = TierItem & {
+	kind: Kind;
+	released: boolean;
+	// Members who have watched it.
+	seenBy: Array<number>;
+};
+
+export const NOTE_MAX = 200;
+
+export const addListItemSchema = opinionTargetSchema.extend({
+	list: z.enum(["group", "mine"]),
+	note: z.string().trim().max(NOTE_MAX).nullable().optional(),
+});
+
+export const listNoteSchema = z.object({ note: z.string().trim().max(NOTE_MAX).nullable() });
+
+export const listOrderSchema = z.object({
+	// Every item id of the list, in the new order.
+	itemIds: z.array(z.number().int().positive()).max(1000),
+});
+
+export type ListItem = {
+	id: number;
+	item: CatalogItem;
+	note: string | null;
+	addedBy: number | null;
+	createdAt: number;
+};
+
+export type ListView = {
+	// Null for a member's personal list that hasn't been created yet.
+	id: number | null;
+	kind: "group" | "personal";
+	ownerId: number | null;
+	name: string;
+	items: Array<ListItem>;
+};
+
+export type Lists = { members: Array<Member>; group: ListView; personal: Array<ListView> };
+
+/** Whether a target is on the group queue / the viewer's own list (title page buttons). */
+export type Listed = { group: number | null; mine: number | null };
+
+export const POLL_OPTIONS_MAX = 10;
+export const POLL_MAX_DAYS = 30;
+
+export const createPollSchema = z.object({
+	question: z.string().trim().min(1, "Ask something").max(140),
+	options: z.array(opinionTargetSchema).min(2, "Pick at least two").max(POLL_OPTIONS_MAX),
+	// When voting ends (ms since epoch, UTC). Null: closed by hand.
+	closesAt: z.number().int().positive().nullable().optional(),
+});
+
+export const voteSchema = z.object({ optionId: z.number().int().positive() });
+
+export type PollOption = { id: number; item: CatalogItem; votes: Array<number> };
+
+export type Poll = {
+	id: number;
+	question: string;
+	createdBy: number | null;
+	createdAt: number;
+	closesAt: number | null;
+	status: "open" | "closed";
+	options: Array<PollOption>;
+	myVote: number | null;
+	winnerOptionId: number | null;
+	// The winner was picked by option order among tied options.
+	tied: boolean;
+	// A party planned from this poll, if any.
+	partyId: number | null;
+	canManage: boolean;
+};
+
+export type Polls = { members: Array<Member>; open: Array<Poll>; closed: Array<Poll> };
+
+export const RSVP_CHOICES = ["going", "maybe", "no"] as const;
+export type RsvpStatus = (typeof RSVP_CHOICES)[number] | "attended";
+
+const partyFields = {
+	scheduledAt: z.number().int().positive(),
+	location: z.string().trim().max(120).nullable().optional(),
+	notes: z.string().trim().max(1000).nullable().optional(),
+};
+
+export const createPartySchema = opinionTargetSchema.extend({
+	...partyFields,
+	pollId: z.number().int().positive().nullable().optional(),
+});
+
+export const updatePartySchema = z.object({
+	scheduledAt: partyFields.scheduledAt.optional(),
+	location: partyFields.location,
+	notes: partyFields.notes,
+});
+
+export const rsvpSchema = z.object({ status: z.enum(RSVP_CHOICES) });
+
+export const completePartySchema = z.object({
+	attendees: z.array(z.number().int().positive()).max(100),
+	// The party's date in the host's time zone; attendees' watches are logged on it.
+	watchedOn: isoDate,
+});
+
+export type Party = {
+	id: number;
+	hostId: number | null;
+	item: CatalogItem;
+	scheduledAt: number;
+	location: string | null;
+	notes: string | null;
+	status: "planned" | "completed" | "cancelled";
+	rsvps: Array<{ userId: number; status: RsvpStatus }>;
+	myRsvp: RsvpStatus | null;
+	pollId: number | null;
+	completedAt: number | null;
+	canManage: boolean;
+};
+
+export type Parties = { members: Array<Member>; upcoming: Array<Party>; past: Array<Party> };
+
+export type HomeSummary = {
+	members: Array<Member>;
+	nextParty: Party | null;
+	queue: Array<ListItem>;
+	queueTotal: number;
+	openPolls: Array<Poll>;
+};

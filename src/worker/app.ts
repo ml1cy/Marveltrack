@@ -8,6 +8,7 @@ import { adminRoutes } from "./routes/admin.ts";
 import { authRoutes } from "./routes/auth.ts";
 import { catalogRoutes } from "./routes/catalog.ts";
 import { opinionRoutes } from "./routes/opinions.ts";
+import { togetherRoutes } from "./routes/together.ts";
 
 const app = new Hono<AppEnv>().basePath("/api");
 
@@ -30,6 +31,7 @@ app.get("/members", requireUser, async (c) => {
 app.route("/admin", adminRoutes);
 app.route("/", catalogRoutes);
 app.route("/", opinionRoutes);
+app.route("/", togetherRoutes);
 
 app.notFound((c) => c.json({ error: "Not found" }, 404));
 app.onError((err, c) => {

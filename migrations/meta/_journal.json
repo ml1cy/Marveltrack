@@ -15,6 +15,13 @@
 			"when": 1797658396789,
 			"tag": "0001_seed_members",
 			"breakpoints": true
+		},
+		{
+			"idx": 2,
+			"version": "6",
+			"when": 1797719996830,
+			"tag": "0002_together",
+			"breakpoints": true
 		}
 	]
 }

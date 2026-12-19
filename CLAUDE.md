@@ -8,7 +8,7 @@ A private web app where five friends track which Marvel movies, shows, One-Shots
 
 **Owner / first admin:** Ijaz (🥷🏿). **Members:** Lucas 🥬, Chuck 🏈, Ijaz 🥷🏿, Evan 🌲, Tyler 🐊. Each member's emoji is their avatar fallback and appears in the "who's seen it" matrix. The group may grow; nothing should hard-code five people.
 
-**Status:** Phases 1–3 (Foundation, Catalog & logging, Opinions) built. Live at marvel.1cy.tech. Next: Phase 4 (Together). See "Build notes" at the end for what was decided while building.
+**Status:** Phases 1–4 (Foundation, Catalog & logging, Opinions, Together) built. Live at marvel.1cy.tech. Next: Phase 5 (Competition & social). See "Build notes" at the end for what was decided while building.
 
 ## Decisions (settled — don't re-ask)
 
@@ -159,7 +159,7 @@ Fetch TMDB `watch/providers` per title/show for region US, cache in `provider_ca
 | `/t/:slug`               | Poster, details, where to stream, who's seen it, log watch / rewatch, rating + review, reviews (blurred), episodes checklist per season, add to list                                                |
 | `/leaderboards`          | Tabs above                                                                                                                                                                                          |
 | `/tiers`                 | Personal tier editor; `/tiers/group` group tier list; `/tiers/:user` someone else's (built)                                                                                                         |
-| `/lists`                 | Group queue, everyone's personal lists, polls                                                                                                                                                       |
+| `/lists`                 | Group queue; `/lists/polls` polls; `/lists/:user` someone's personal list (built)                                                                                                                   |
 | `/parties`               | Upcoming + past parties, RSVP, complete                                                                                                                                                             |
 | `/u/:user`               | Profile: emoji, stats, badges, recent watches, reviews, tier list link                                                                                                                              |
 | `/admin`                 | Invites & roles, catalog editor (add/edit titles, orders, TMDB match), import review, Discord + settings                                                                                            |
@@ -359,6 +359,17 @@ Each phase ends deployable. Write tests for watch logic (rollup, unchecking, % c
 - An empty review is stored as null and can't carry the spoiler flag. Activity: `rated` on a first rating, `reviewed` when review text first appears; payloads never include review text.
 - Spoiler blur is client-side: the API sends review text plus `viewerWatched`; text is blurred when the viewer hasn't watched the target or `has_spoilers` is set, until tapped.
 - Tier editor uses dnd-kit (core + sortable, multi-container) with mouse, touch (press-and-hold) and keyboard sensors, plus tap-to-place via a bottom sheet. Saves the whole list 500 ms after each change.
+
+**Together (Phase 4)**
+
+- Pure rules in `src/worker/together/rules.ts` (poll winner, reorder check, time windows), tested in `test/together.test.ts`; loaders and mutations in `together/service.ts`; routes in `routes/together.ts`. Migration `0002_together` adds `parties.poll_id`, `parties.completed_at`, a unique (list, target) index on `list_items` and a partial unique index giving each member one personal list.
+- Endpoints: `GET /api/items` (everything listable, with who's seen it), `GET /api/home`, `GET /api/lists`, `POST /api/lists/items` (`list`: group | mine), `PATCH|DELETE /api/lists/items/:id`, `PUT /api/lists/:id/order` (the full id list; 409 if the list changed), `GET|POST /api/polls`, `POST|DELETE /api/polls/:id/vote`, `POST /api/polls/:id/close`, `DELETE /api/polls/:id`, `GET|POST /api/parties`, `PATCH /api/parties/:id`, `POST /api/parties/:id/{rsvp,cancel,complete}`.
+- Lists, polls and parties take movies / One-Shots / specials or show seasons (not whole shows, not episodes). Upcoming titles can be queued, polled and partied, but a party can't be completed until its target is released. No duplicates on a list.
+- Anyone edits the group queue; personal lists are created on first add and only their owner edits them. Each list item records who added it and an optional note (200 chars).
+- Polls: 2–10 options, one vote per person (changeable, retractable), optional deadline up to 30 days. Due polls close lazily whenever polls are loaded or voted on, and in the daily cron. Winner = most votes, ties go to the option listed first (`tied` flag shown). No votes = no winner. The creator or an admin can close early or delete. `closes_at` becomes the actual close time.
+- Parties: host (or any admin) edits, cancels or completes; the host is RSVP'd "going" on creation. Times can be up to a month back (to record one after the fact) and a year ahead. Wrap-up opens 3 hours before the start. Completion takes attendees (any member, placeholders included) and the party date in the host's time zone, then in one guarded batch logs `source='party'` watches, sets their RSVP to `attended`, posts `party_completed`, and marks the party completed, so it can't run twice.
+- Activity rows: `poll_opened`, `poll_closed`, `party_scheduled`, `party_completed` (no per-attendee `watched` rows). Discord reminders wait for Phase 5.
+- UI: `/lists` (queue), `/lists/polls`, `/lists/:user`, `/parties` (`?new=title:12&poll=3` prefills the form, `#party-<id>` anchors). Reorder by dragging the ⠿ handle (pointer + keyboard) or "Move to top/bottom" in the ⋯ sheet. Title pages have queue / my-list toggles and "Plan a party". The phone bottom nav is Home, Catalog, Lists, Parties, Tiers, Me; Admin is in the top nav on desktop and on the Account page on phones.
 
 **Import**
 

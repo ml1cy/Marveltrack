@@ -1,31 +1,20 @@
-import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { api } from "../api.ts";
 import { useAuth } from "../auth.tsx";
-import type { Profile } from "../../shared/api.ts";
+import type { HomeSummary, Profile } from "../../shared/api.ts";
+import { ItemRow, formatDateTime, fromNow, itemLabel } from "../components/items.tsx";
 import { Card, Heading, Pill, Spinner } from "../components/ui.tsx";
-import { ProgressRing, formatHours } from "../components/watch.tsx";
+import { Poster, ProgressRing, formatHours } from "../components/watch.tsx";
 import { useApi } from "../useApi.ts";
 
-type Member = {
-	id: number;
-	username: string | null;
-	displayName: string;
-	emoji: string;
-	role: string;
-	claimed: number;
-};
+const sectionTitle = "text-sm font-semibold tracking-wide text-muted uppercase";
 
 export function Home() {
 	const { me } = useAuth();
-	const [members, setMembers] = useState<Array<Member> | null>(null);
 	const { data: profile } = useApi<Profile>(me ? `/users/${me.username ?? me.id}` : null);
-
-	useEffect(() => {
-		api<{ members: Array<Member> }>("GET", "/members")
-			.then((r) => setMembers(r.members))
-			.catch((_error: unknown) => setMembers([]));
-	}, []);
+	const { data: home } = useApi<HomeSummary>("/home");
+	const members = home?.members ?? null;
+	const party = home?.nextParty ?? null;
+	const poll = home?.openPolls[0] ?? null;
 
 	return (
 		<div className="space-y-4">
@@ -47,7 +36,7 @@ export function Home() {
 						</div>
 						<Link
 							to="/catalog"
-							className="rounded-lg bg-hero px-4 py-2 text-sm font-semibold hover:bg-hero-dark"
+							className="w-full rounded-lg bg-hero px-4 py-2 text-center text-sm font-semibold hover:bg-hero-dark sm:w-auto"
 						>
 							Log a watch
 						</Link>
@@ -57,8 +46,119 @@ export function Home() {
 				)}
 			</Card>
 
+			{home && (
+				<div className="grid gap-4 md:grid-cols-2">
+					<Card className="space-y-3">
+						<div className="flex items-center justify-between">
+							<h2 className={sectionTitle}>Next watch party</h2>
+							<Link to="/parties" className="text-sm text-gold hover:underline">
+								All parties
+							</Link>
+						</div>
+						{party ? (
+							<Link
+								to={`/parties#party-${party.id}`}
+								className="flex gap-3 rounded-xl bg-panel-2 p-2 hover:ring-2 hover:ring-gold"
+							>
+								<Poster
+									path={party.item.posterPath}
+									name={itemLabel(party.item)}
+									size="w92"
+									className="w-12 shrink-0 rounded-md text-[8px] [&>span]:text-[9px]"
+								/>
+								<span className="min-w-0 space-y-0.5">
+									<span className="block font-semibold">{itemLabel(party.item)}</span>
+									<span className="block text-sm">
+										{formatDateTime(party.scheduledAt)}{" "}
+										<span className="text-muted">· {fromNow(party.scheduledAt)}</span>
+									</span>
+									<span className="block text-sm text-muted">
+										{party.rsvps.filter((r) => r.status === "going").length} going
+										{party.myRsvp ? ` · you: ${party.myRsvp}` : " · you haven't replied"}
+									</span>
+								</span>
+							</Link>
+						) : (
+							<p className="text-sm text-muted">
+								Nothing planned.{" "}
+								<Link to="/parties?new=" className="text-gold underline">
+									Plan one
+								</Link>
+							</p>
+						)}
+					</Card>
+
+					<Card className="space-y-3">
+						<div className="flex items-center justify-between">
+							<h2 className={sectionTitle}>Open poll</h2>
+							<Link to="/lists/polls" className="text-sm text-gold hover:underline">
+								{home.openPolls.length > 1 ? `All ${home.openPolls.length} polls` : "Polls"}
+							</Link>
+						</div>
+						{poll ? (
+							<Link
+								to="/lists/polls"
+								className="block space-y-1 rounded-xl bg-panel-2 p-3 hover:ring-2 hover:ring-gold"
+							>
+								<span className="block font-semibold">{poll.question}</span>
+								<span className="block text-sm text-muted">
+									{poll.options.map((o) => itemLabel(o.item)).join(" · ")}
+								</span>
+								<span className="block text-sm">
+									{poll.myVote === null ? (
+										<span className="text-gold">You haven't voted yet →</span>
+									) : (
+										<span className="text-muted">You voted ✓</span>
+									)}
+									{poll.closesAt && (
+										<span className="text-muted"> · closes {fromNow(poll.closesAt)}</span>
+									)}
+								</span>
+							</Link>
+						) : (
+							<p className="text-sm text-muted">
+								No open polls.{" "}
+								<Link to="/lists/polls?new=1" className="text-gold underline">
+									Start one
+								</Link>
+							</p>
+						)}
+					</Card>
+				</div>
+			)}
+
+			{home && (
+				<Card className="space-y-3">
+					<div className="flex items-center justify-between">
+						<h2 className={sectionTitle}>Group queue</h2>
+						<Link to="/lists" className="text-sm text-gold hover:underline">
+							{home.queueTotal > home.queue.length ? `See all ${home.queueTotal}` : "Open queue"}
+						</Link>
+					</div>
+					{home.queue.length > 0 ? (
+						<ol className="space-y-2">
+							{home.queue.map((q, i) => (
+								<li key={q.id} className="flex items-center gap-2">
+									<span className="w-5 text-center text-xs font-bold text-zinc-500">{i + 1}</span>
+									<div className="min-w-0 flex-1">
+										<ItemRow item={q.item} members={home.members} />
+									</div>
+								</li>
+							))}
+						</ol>
+					) : (
+						<p className="text-sm text-muted">
+							The queue is empty.{" "}
+							<Link to="/lists" className="text-gold underline">
+								Add something
+							</Link>
+						</p>
+					)}
+				</Card>
+			)}
+
 			<Card>
-				<h2 className="mb-3 text-sm font-semibold tracking-wide text-muted uppercase">The crew</h2>
+				<h2 className={`mb-3 ${sectionTitle}`}>The crew</h2>
 				{members ? (
 					<ul className="grid grid-cols-2 gap-2 sm:grid-cols-5">
 						{members.map((m) => (

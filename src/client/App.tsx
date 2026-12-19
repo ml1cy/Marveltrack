@@ -9,6 +9,9 @@ import { Catalog } from "./pages/Catalog.tsx";
 import { Profile } from "./pages/Profile.tsx";
 import { TitlePage } from "./pages/Title.tsx";
 import { GroupTiers, MyTiers, UserTiers } from "./pages/Tiers.tsx";
+import { GroupQueue, MemberList } from "./pages/Lists.tsx";
+import { PartiesPage } from "./pages/Parties.tsx";
+import { PollsPage } from "./pages/Polls.tsx";
 import { Join } from "./pages/Join.tsx";
 import { Setup } from "./pages/Setup.tsx";
 import { AdminLayout } from "./pages/admin/Admin.tsx";
@@ -45,6 +48,10 @@ const router = createBrowserRouter([
 					{ path: "tiers", element: <MyTiers /> },
 					{ path: "tiers/group", element: <GroupTiers /> },
 					{ path: "tiers/:user", element: <UserTiers /> },
+					{ path: "lists", element: <GroupQueue /> },
+					{ path: "lists/polls", element: <PollsPage /> },
+					{ path: "lists/:user", element: <MemberList /> },
+					{ path: "parties", element: <PartiesPage /> },
 					{ path: "account", element: <Account /> },
 					{
 						path: "admin",

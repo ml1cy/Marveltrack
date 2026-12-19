@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { api } from "../api.ts";
@@ -35,6 +36,17 @@ export function Account() {
 			<Heading sub={`Signed in as ${me?.username ?? ""}`}>
 				{me?.displayName} {me?.emoji}
 			</Heading>
+			{me?.role === "admin" && (
+				<Card className="flex flex-wrap items-center justify-between gap-3 sm:hidden">
+					<p className="text-sm text-muted">Invites, members and the catalog import.</p>
+					<Link
+						to="/admin"
+						className="rounded-lg bg-panel-2 px-4 py-2 text-sm font-semibold hover:bg-line"
+					>
+						🛡️ Admin
+					</Link>
+				</Card>
+			)}
 			<Card>
 				<h2 className="mb-3 font-semibold">Change password</h2>
 				<form onSubmit={submit} className="max-w-sm space-y-4">

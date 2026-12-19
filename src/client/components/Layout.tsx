@@ -6,10 +6,14 @@ export function Layout() {
 	const links = [
 		{ to: "/", label: "Home", icon: "🏠" },
 		{ to: "/catalog", label: "Catalog", icon: "🎬" },
+		{ to: "/lists", label: "Lists", icon: "📋" },
+		{ to: "/parties", label: "Parties", icon: "🍿" },
 		{ to: "/tiers", label: "Tiers", icon: "🏆" },
 		...(me ? [{ to: `/u/${me.username ?? me.id}`, label: "Me", icon: me.emoji }] : []),
-		...(me?.role === "admin" ? [{ to: "/admin", label: "Admin", icon: "🛡️" }] : []),
 	];
+	// Admin stays in the top nav; on phones it's reached from the Account page.
+	const topLinks =
+		me?.role === "admin" ? [...links, { to: "/admin", label: "Admin", icon: "🛡️" }] : links;
 
 	return (
 		<div className="mx-auto flex min-h-dvh max-w-5xl flex-col">
@@ -18,7 +22,7 @@ export function Layout() {
 					<span className="text-hero">Marvel</span> Tracker
 				</NavLink>
 				<nav className="hidden gap-1 sm:flex" aria-label="Main">
-					{links.map((l) => (
+					{topLinks.map((l) => (
 						<NavLink
 							key={l.to}
 							to={l.to}
