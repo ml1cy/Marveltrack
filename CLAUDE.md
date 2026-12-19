@@ -1,0 +1,345 @@
+# Marvel Tracker — Project Context for Claude
+
+Paste this file into a new Claude / Claude Code session (or save it as `CLAUDE.md` in the repo root). It holds every decision made so far, so nothing needs re-asking.
+
+## What this is
+
+A private web app where five friends track which Marvel movies, shows, One-Shots and specials they've watched, rate and review them, rank them in tier lists, compete on leaderboards, and plan group watches. It replaces a hand-kept emoji list in a group chat.
+
+**Owner / first admin:** Ijaz (🥷🏿). **Members:** Lucas 🥬, Chuck 🏈, Ijaz 🥷🏿, Evan 🌲, Tyler 🐊. Each member's emoji is their avatar fallback and appears in the "who's seen it" matrix. The group may grow; nothing should hard-code five people.
+
+**Status:** Phase 1 (Foundation) built. Next: Phase 2 (Catalog & logging). See "Build notes" at the end for what was decided while building.
+
+## Decisions (settled — don't re-ask)
+
+| Area            | Decision                                                                                                                                                                              |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hosting         | Cloudflare: one Worker serving the API + static frontend (Workers static assets), D1 database, Cron Triggers, Queues optional                                                         |
+| Login           | Invite-only magic link by email. No passwords, no OAuth. Only invited emails can sign in                                                                                              |
+| Admins          | Ijaz + anyone an admin promotes. Admins invite members, edit the catalog, review imports, set the Discord webhook                                                                     |
+| Catalog scope   | Everything on the original list: MCU, Fox X-Men, Sony Spider-Man/Venom, Blade trilogy, Elektra, Netflix Defenders shows, One-Shots, specials, plus upcoming titles with release dates |
+| Show tracking   | Per season **and** per episode                                                                                                                                                        |
+| Rollup          | Checking every episode in a season marks the season watched; marking a season watched shows all its episodes watched. Derived, not duplicated rows (see Watch logic)                  |
+| Rewatches       | Logged. Every watch is its own row with an optional date                                                                                                                              |
+| Watch dates     | Optional. Imported history has no dates                                                                                                                                               |
+| Ratings         | 5 stars in half steps (0.5–5.0), stored as integer 1–10                                                                                                                               |
+| Reviews         | Optional text with a rating; spoiler blur (see below)                                                                                                                                 |
+| Tier lists      | Both: each person keeps a personal S/A/B/C/D/F tier list; a group tier list averages everyone's placements                                                                            |
+| Leaderboards    | Most watched (count + % complete), hours watched, badges & streaks, highest/lowest rated titles                                                                                       |
+| Watchlists      | Group queue, personal lists (visible to all), voting polls, watch parties                                                                                                             |
+| Watch parties   | Schedule, RSVP; when the host completes the party, everyone marked "attended" gets a watch logged automatically                                                                       |
+| Viewing order   | Toggle between release order and in-universe chronological order                                                                                                                      |
+| Where to stream | US streaming providers per title, from TMDB's watch-provider data (JustWatch attribution required)                                                                                    |
+| Activity feed   | In-app feed of watches, ratings, reviews, badges, parties, polls                                                                                                                      |
+| Discord         | Activity posts to a Discord channel via webhook (admin-configurable, per-event toggles)                                                                                               |
+
+## Recommended stack
+
+- **Runtime:** Cloudflare Workers, TypeScript. Prefer the `cf` CLI (Wrangler is fine if already used).
+- **API:** Hono.
+- **Frontend:** React + Vite SPA (React Router), served as Workers static assets. Tailwind for styling. Mobile-first: the group will mostly use phones. Installable PWA.
+- **DB:** D1 (SQLite) with Drizzle ORM + drizzle-kit migrations.
+- **Email:** Cloudflare Email Service (sending) for magic links; fall back to Resend if sending isn't available on the account.
+- **Metadata:** TMDB API (titles, posters, runtimes, seasons, episodes, release dates, watch providers). API key in a Worker secret `TMDB_API_KEY`.
+- **Jobs:** Cron Trigger daily: refresh TMDB metadata + watch providers, flip upcoming titles to released, evaluate streak badges.
+- **Drag-and-drop (tier lists, queues):** dnd-kit.
+
+Secrets: `TMDB_API_KEY`, `SESSION_SECRET`, email provider key if Resend, `DISCORD_WEBHOOK_URL` (or stored in `settings` table, admin-editable).
+
+## Auth flow
+
+1. Admin creates an invite for an email (optionally linked to an existing placeholder profile like "Lucas 🥬", so imported history carries over).
+2. Invitee gets an email with a one-time link (`/auth/verify?token=…`), valid 7 days for invites, 15 minutes for normal sign-in links.
+3. Login page: enter email → if the email belongs to a member, send a magic link; otherwise show the same neutral "check your email" message (no account enumeration).
+4. Tokens: random 32 bytes, stored only as SHA-256 hashes, single use.
+5. Session: random id in an `HttpOnly; Secure; SameSite=Lax` cookie, row in `sessions`, 30-day sliding expiry. Logout deletes the row.
+6. Rate-limit magic-link requests per email and per IP (Workers rate limiting binding or a D1 counter).
+
+## Data model (D1)
+
+```
+users          id, email (unique, nullable for placeholders), display_name, emoji, avatar_url,
+               role ('admin'|'member'), claimed_at, created_at
+invites        id, email, token_hash, user_id (placeholder to claim, nullable), invited_by,
+               expires_at, used_at
+login_tokens   id, user_id, token_hash, expires_at, used_at
+sessions       id, user_id, expires_at, created_at
+
+titles         id, tmdb_id, tmdb_type ('movie'|'tv'), kind ('movie'|'show'|'one_shot'|'special'),
+               name, short_name, slug, franchise ('MCU'|'Fox'|'Sony'|'Netflix'|'Other'),
+               saga, phase, release_date, runtime_min, poster_path, overview,
+               release_order, chrono_order, status ('released'|'upcoming'), tracked (bool)
+seasons        id, title_id, number, name, release_date, episode_count, list_order, chrono_order
+episodes       id, season_id, number, name, air_date, runtime_min
+
+watch_logs     id, user_id, target_type ('title'|'season'|'episode'), target_id,
+               watched_on (nullable date), source ('import'|'manual'|'party'), party_id, created_at
+ratings        user_id, target_type ('title'|'season'), target_id, stars (1–10),
+               review (nullable), has_spoilers (bool), updated_at   PK(user_id,target_type,target_id)
+tier_entries   user_id, target_type, target_id, tier ('S'|'A'|'B'|'C'|'D'|'F'), position
+
+lists          id, kind ('group'|'personal'), owner_id (nullable for group), name
+list_items     id, list_id, target_type, target_id, added_by, note, position, created_at
+polls          id, created_by, question, closes_at, status ('open'|'closed'), winner_item
+poll_options   id, poll_id, target_type, target_id
+poll_votes     poll_id, user_id, option_id                         PK(poll_id,user_id)
+parties        id, host_id, target_type, target_id, scheduled_at, location, notes,
+               status ('planned'|'completed'|'cancelled')
+party_rsvps    party_id, user_id, status ('going'|'maybe'|'no'|'attended')
+
+badges         id, key, name, description, icon
+user_badges    user_id, badge_id, earned_at
+activity       id, user_id, type, target_type, target_id, payload (json), created_at
+settings       key, value                                            (discord webhook, toggles)
+provider_cache title_id, region, providers (json), fetched_at
+```
+
+**Watchable units:** a movie, One-Shot or special is a `title`; for shows, the unit you rate, rank and list is a `season`, and you can also log `episode`s. Everywhere a "target" appears it's `(target_type, target_id)`.
+
+## Watch logic
+
+- **Watched?** A title/season counts as watched for a user if any `watch_logs` row exists for it.
+- **Episode → season:** a season is watched if a season-level log exists **or** every episode in it has at least one log.
+- **Season → episode:** an episode shows as watched if it has a log **or** its season has a season-level log. Don't write episode rows when a season is checked.
+- **Unchecking:** unchecking a season deletes that user's season-level logs (after a confirm if any have dates). Unchecking one episode of a season that's watched only via a season log: convert the season log into episode logs for all other episodes, then remove that one.
+- **Rewatch:** "Watched again" adds a new row. Watch count = number of rows (season-level, or the minimum episode count across the season for episode-only viewers).
+- **Show-level progress:** watched seasons / released seasons.
+- **% complete:** watched units / released tracked units (upcoming titles excluded). Filterable by franchise.
+- **Hours:** sum of runtimes over every watch row (rewatches count); episode runtimes for episode logs, sum of episode runtimes for season logs, `runtime_min` for titles. Show "first-watch hours" as a secondary number.
+
+## Spoiler blur
+
+A review is blurred for a viewer who hasn't watched that target. Tap to reveal with a warning. Ratings (stars only) are never blurred. Reviewers can also flag `has_spoilers` to keep text blurred for everyone until tapped.
+
+## Tier lists
+
+- Personal: drag watched targets into S–F rows. Only watched items can be placed. Unplaced items sit in a tray.
+- Group: map S=6 … F=1, average across members who placed the item, round to the nearest tier, show the average and a spread indicator. Minimum 2 placements to appear.
+
+## Leaderboards
+
+Tabs: **Most watched** (count, % complete, franchise filter), **Hours**, **Badges** (count + streak), **Ratings** (group-average highest and lowest, minimum 2 ratings; also "most divisive" by rating spread). Time filters: all time / this year / this month (watches with dates only for time filters).
+
+## Badges (starter set, add more freely)
+
+- Infinity Saga Complete — every MCU title from Iron Man through Spider-Man: Far From Home
+- Fox X-Men Completionist; Defenders Assemble (all Netflix shows on the list); Spider-Verse; Venom Trilogy; Blade Runner (Blade 1–3)
+- One-Shot Collector (all One-Shots)
+- Day One — logged a watch on the release date
+- Party Animal — attended 5 watch parties
+- Critic — 25 written reviews
+- Streaks: 4 / 12 / 52 weeks in a row with at least one dated watch
+
+Badges are evaluated on each new watch/review and nightly by cron; award once, post to activity.
+
+## Watchlists, polls, parties
+
+- **Group queue:** ordered, anyone can add or reorder; shows who has/hasn't seen each item.
+- **Personal lists:** one per member ("My watchlist"), visible to everyone.
+- **Polls:** create from queue items, one vote per person, auto-close at `closes_at`, winner can be turned into a party in one tap.
+- **Parties:** pick a target, time, place. Members RSVP going/maybe/no. Host marks completion and ticks who actually attended (prefilled with "going"); attendees get a `watch_logs` row with `source='party'` and the party date. Optional: post a reminder to Discord an hour before.
+
+## Activity & Discord
+
+Every notable event writes an `activity` row: watched, rewatched, rated, reviewed, badge earned, party scheduled/completed, poll opened/closed, joined. The feed is paginated. If a Discord webhook is set, post a compact embed for each enabled event type (never include review text flagged as spoilers).
+
+## Where to stream
+
+Fetch TMDB `watch/providers` per title/show for region US, cache in `provider_cache`, refresh daily. Show flatrate (subscription) first, then rent/buy. Display "Streaming data from JustWatch" as TMDB's terms require.
+
+## Pages
+
+| Route                    | Contents                                                                                                                                                                                            |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/login`, `/auth/verify` | Magic-link sign-in                                                                                                                                                                                  |
+| `/`                      | Your progress ring + %, next party, group queue top 5, open poll, activity feed                                                                                                                     |
+| `/catalog`               | Grid and **matrix view** (rows = titles, columns = members' emojis — recreates the original list). Toggle release/chrono order. Filters: franchise, kind, watched/unwatched by any member, upcoming |
+| `/t/:slug`               | Poster, details, where to stream, who's seen it, log watch / rewatch, rating + review, reviews (blurred), episodes checklist per season, add to list                                                |
+| `/leaderboards`          | Tabs above                                                                                                                                                                                          |
+| `/tiers`                 | Personal tier editor; `/tiers/group` group tier list; `/tiers/:user` someone else's                                                                                                                 |
+| `/lists`                 | Group queue, everyone's personal lists, polls                                                                                                                                                       |
+| `/parties`               | Upcoming + past parties, RSVP, complete                                                                                                                                                             |
+| `/u/:user`               | Profile: emoji, stats, badges, recent watches, reviews, tier list link                                                                                                                              |
+| `/admin`                 | Invites & roles, catalog editor (add/edit titles, orders, TMDB match), import review, Discord + settings                                                                                            |
+
+## Importing the original list
+
+1. Seed the catalog from the table below in `release_order` = row number. Match each row to TMDB (search by name + year; the `kind` column tells movie vs TV). Rows the matcher isn't sure about (One-Shots, the Marvel Studios "Special Presentation"-style titles, shorts, recent titles) go to an **Admin → Import review** screen to confirm or fix before seeding.
+2. Create placeholder users with no email: Lucas 🥬 (L), Chuck 🏈 (C), Ijaz 🥷🏿 (I), Evan 🌲 (E), Tyler 🐊 (T). Ijaz is admin.
+3. For each letter in "Seen by", insert a `watch_logs` row with `watched_on = NULL`, `source = 'import'`.
+4. Shows listed without a season number are imported as Season 1 (the list's position matches each show's first season). Later seasons are added to the catalog unwatched. Members can fix this themselves.
+5. Chronological order: fill `chrono_order` during import review (admin can drag to reorder); default to release order until set.
+6. When a real member accepts an invite tied to a placeholder, they take over that profile and its history.
+
+Notes on the source list: 🥷🏾 and 🥷🏿 both mean Ijaz (typo). "Seen by" shows the state as of Dec 2026. Avengers: Secret Wars is upcoming. Abbreviations were expanded (TFA, TWS, ITSV, ATSV, AFTHOTWTTH, Doctor Strange 2).
+
+### Seed table
+
+| #   | Title                                                        | Kind             | Seen by |
+| --- | ------------------------------------------------------------ | ---------------- | ------- |
+| 1   | Blade                                                        | movie            | L       |
+| 2   | X-Men                                                        | movie            | LCIE    |
+| 3   | Blade 2                                                      | movie            | L       |
+| 4   | Spider-Man                                                   | movie            | LCIE    |
+| 5   | Daredevil                                                    | movie            | LCIE    |
+| 6   | X2: X-Men United                                             | movie            | LCIE    |
+| 7   | Spider-Man 2                                                 | movie            | LCIE    |
+| 8   | Blade: Trinity                                               | movie            | L       |
+| 9   | Elektra                                                      | movie            | L       |
+| 10  | Fantastic Four                                               | movie            | LCIE    |
+| 11  | X-Men: The Last Stand                                        | movie            | LCE     |
+| 12  | Fantastic Four: Rise of Silver Surfer                        | movie            | LCE     |
+| 13  | Spider-Man 3                                                 | movie            | LCIE    |
+| 14  | Iron Man                                                     | movie            | LCIE    |
+| 15  | The Incredible Hulk                                          | movie            | LC      |
+| 16  | X-Men Origins: Wolverine                                     | movie            | LCE     |
+| 17  | Iron Man 2                                                   | movie            | LCIE    |
+| 18  | Thor                                                         | movie            | LCIE    |
+| 19  | X-Men: First Class                                           | movie            | LCE     |
+| 20  | One-Shot: The Consultant                                     | one-shot         | LCI     |
+| 21  | Captain America: The First Avenger                           | movie            | LCI     |
+| 22  | One-Shot: A Funny Thing Happened on the Way to Thor's Hammer | one-shot         | LCI     |
+| 23  | The Avengers                                                 | movie            | LCIE    |
+| 24  | The Amazing Spider-Man                                       | movie            | LCIE    |
+| 25  | One-Shot: Item 47                                            | one-shot         | LCI     |
+| 26  | Iron Man 3                                                   | movie            | LCIE    |
+| 27  | One-Shot: Agent Carter                                       | one-shot         | LCI     |
+| 28  | Thor: The Dark World                                         | movie            | LCIE    |
+| 29  | The Wolverine                                                | movie            | LCIE    |
+| 30  | One-Shot: All Hail The King                                  | one-shot         | LCI     |
+| 31  | Captain America: The Winter Soldier                          | movie            | LCIE    |
+| 32  | The Amazing Spider-Man 2                                     | movie            | LCIE    |
+| 33  | X-Men: Days of Future Past                                   | movie            | LCE     |
+| 34  | Guardians of the Galaxy                                      | movie            | LCIE    |
+| 35  | Daredevil (Netflix)                                          | show S1          | LIE     |
+| 36  | Avengers: Age Of Ultron                                      | movie            | LCIE    |
+| 37  | Ant-Man                                                      | movie            | LCIE    |
+| 38  | Jessica Jones                                                | show S1          | LI      |
+| 39  | Deadpool                                                     | movie            | LCIE    |
+| 40  | Captain America: Civil War                                   | movie            | LCIE    |
+| 41  | X-Men: Apocalypse                                            | movie            | LCE     |
+| 42  | One-Shot: Team Thor                                          | one-shot         | LCI     |
+| 43  | Luke Cage                                                    | show S1          | LI      |
+| 44  | Doctor Strange                                               | movie            | LCIE    |
+| 45  | One-Shot: Team Thor 2                                        | one-shot         | LCI     |
+| 46  | Logan                                                        | movie            | LCIE    |
+| 47  | Iron Fist                                                    | show S1          | LI      |
+| 48  | Guardians of the Galaxy Vol.2                                | movie            | LCIE    |
+| 49  | Spider-man: Homecoming                                       | movie            | LCIE    |
+| 50  | The Defenders                                                | show S1          | LI      |
+| 51  | Thor: Ragnarok                                               | movie            | LCIE    |
+| 52  | The Punisher (Netflix)                                       | show S1          | LCI     |
+| 53  | Black Panther                                                | movie            | LCIE    |
+| 54  | One-Shot: Team Darryl                                        | one-shot         | LCI     |
+| 55  | Avengers: Infinity War                                       | movie            | LCIET   |
+| 56  | Deadpool 2                                                   | movie            | LCIE    |
+| 57  | Ant-Man and the Wasp                                         | movie            | LCIE    |
+| 58  | Venom                                                        | movie            | LCIET   |
+| 59  | Spider-Man: Into the Spider-Verse                            | movie            | LCIE    |
+| 60  | Captain Marvel                                               | movie            | LCIE    |
+| 61  | Avengers: Endgame                                            | movie            | LCIET   |
+| 62  | X-Men: Dark Phoenix                                          | movie            | LCE     |
+| 63  | Spider-man: Far From Home                                    | movie            | LCIE    |
+| 64  | The New Mutants                                              | movie            | —       |
+| 65  | WandaVision                                                  | show S1          | LCIE    |
+| 66  | The Falcon and the Winter Soldier                            | show S1          | LCIE    |
+| 67  | Loki                                                         | show S1          | LCIE    |
+| 68  | Black Widow                                                  | movie            | LCIE    |
+| 69  | What If...?                                                  | show S1          | LCIE    |
+| 70  | Shang-Chi                                                    | movie            | LCIE    |
+| 71  | Venom: Let There Be Carnage                                  | movie            | LCIT    |
+| 72  | Eternals                                                     | movie            | —       |
+| 73  | Hawkeye                                                      | show S1          | LCE     |
+| 74  | Spider-man: No Way Home                                      | movie            | LCIE    |
+| 75  | Moon Knight                                                  | show S1          | LCIET   |
+| 76  | Doctor Strange in the Multiverse of Madness                  | movie            | LCIE    |
+| 77  | Ms. Marvel                                                   | show S1          | L       |
+| 78  | Thor: Love and Thunder                                       | movie            | LCIE    |
+| 79  | I Am Groot                                                   | show S1          | LCI     |
+| 80  | She-Hulk: Attorney at Law                                    | show S1          | —       |
+| 81  | Werewolf By Night                                            | special          | —       |
+| 82  | Black Panther: Wakanda Forever                               | movie            | LI      |
+| 83  | Guardians of the Galaxy Holiday Special                      | special          | LIE     |
+| 84  | Ant-Man: Quantumania                                         | movie            | LCI     |
+| 85  | Guardians of the Galaxy Vol.3                                | movie            | IE      |
+| 86  | Spider-Man: Across the Spider-Verse                          | movie            | LCIE    |
+| 87  | Secret Invasion                                              | show S1          | —       |
+| 88  | The Marvels                                                  | movie            | —       |
+| 89  | Echo                                                         | show S1          | —       |
+| 90  | Deadpool & Wolverine                                         | movie            | LCIET   |
+| 91  | Agatha All Along                                             | show S1          | LI      |
+| 92  | Venom: The Last Dance                                        | movie            | LCIET   |
+| 93  | Captain America: Brave New World                             | movie            | C       |
+| 94  | Daredevil: Born Again                                        | show S1          | —       |
+| 95  | Thunderbolts*                                                | movie            | LCIT    |
+| 96  | Ironheart                                                    | show S1          | LI      |
+| 97  | The Fantastic Four: First Steps                              | movie            | LCIET   |
+| 98  | Eyes of Wakanda                                              | show S1          | —       |
+| 99  | Marvel Zombies                                               | show S1          | LI      |
+| 100 | Wonder Man                                                   | show S1          | L       |
+| 101 | The Punisher: One Last Kill                                  | special          | LCI     |
+| 102 | Spider-man: Brand New Day                                    | movie            | LCIT    |
+| 103 | Vision Quest                                                 | show S1          | LCI     |
+| 104 | Avengers: Doomsday                                           | movie            | LCI     |
+| 105 | Avengers: Secret Wars                                        | movie (upcoming) | —       |
+
+## Build phases
+
+1. **Foundation** — scaffold Worker + Vite React + Hono + Drizzle/D1, migrations, invite + magic-link auth, sessions, admin invite screen, seed + import script with import review.
+2. **Catalog & logging** — catalog grid + matrix view, order toggle, title page, log/rewatch/unlog, seasons + episodes with rollup, profiles.
+3. **Opinions** — ratings, reviews, spoiler blur, personal + group tier lists.
+4. **Together** — group queue, personal lists, polls, watch parties with auto-logging.
+5. **Competition & social** — leaderboards, badges + streaks, activity feed, Discord webhook.
+6. **Data & polish** — TMDB nightly sync, watch providers, upcoming → released, PWA install, empty/loading states, accessibility pass.
+
+Each phase ends deployable. Write tests for watch logic (rollup, unchecking, % complete, hours) and badge rules first, since those are where bugs hide.
+
+## Conventions
+
+- TypeScript strict. Validate every request body with zod.
+- All times stored UTC; display in the viewer's local time.
+- Every mutating endpoint checks the session; admin endpoints check `role='admin'`.
+- No PII in logs. Never send review text with spoilers to Discord.
+- Keep the UI fun: member emojis everywhere, Marvel-ish dark theme, but don't use Marvel logos or studio artwork beyond TMDB posters.
+
+## Open questions to settle while building
+
+- Site name and domain (a subdomain on a domain Ijaz already has on Cloudflare?).
+- Should hours count rewatches by default, or first watches?
+- Badge art: emoji, or custom icons?
+
+## Build notes (decided while building — keep up to date)
+
+**Tooling**
+
+- Cloudflare CLI is `cf` with a typed `cloudflare.config.ts`. There is no Wrangler config; don't add one. Use `cf cli search "<task>"` to find commands.
+- Library majors in use: Hono 5, React Router 8 (data router, `createBrowserRouter`), zod 4, Tailwind 4, Drizzle 0.45, Vite+ (`vp`) toolchain, TypeScript 7.
+- Two tsconfigs: `tsconfig.json` (Worker + shared + tests, Workers types) and `tsconfig.client.json` (SPA, DOM types). `src/shared` must stay runtime-neutral.
+- Lint is the Cloudflare oxlint preset; client/test relaxations live in `vite.config.ts`. Run `npm run lint`, `npm run typecheck`, `npm test` before committing.
+
+**Database**
+
+- Schema in `src/worker/db/schema.ts`; generate migrations with `npm run db:generate`. `0001_seed_members.sql` seeds the five placeholder profiles and the group queue list.
+- Timestamps are integer ms (UTC); calendar dates are `YYYY-MM-DD` text.
+- Additions to the planned model: `users.import_code` (L/C/I/E/T), `invites.display_name/emoji/revoked_at/created_at`, `rate_limits`, and `import_rows` (staging table for import review).
+- D1 allows 100 bound parameters per statement and Drizzle binds literal defaults, so multi-row inserts are chunked (`insertChunked`).
+- Local D1 uses a fixed id (`LOCAL_D1_ID` in `cloudflare.config.ts`) because `cf d1 migrations apply` needs a UUID.
+
+**Auth**
+
+- `SESSION_SECRET` isn't used: session ids are 32 random bytes and only their SHA-256 is stored (`sessions.id`). Same for login and invite tokens.
+- First admin: the `BOOTSTRAP_ADMIN_EMAIL` secret claims the unclaimed admin placeholder (Ijaz) on first sign-in, only while no admin has an email.
+- `/auth/verify` is an SPA page that POSTs the token, so link scanners that prefetch URLs can't burn single-use tokens.
+- Rate limit: 5 requests per email and 20 per IP per 15 minutes, as a D1 fixed-window counter (keys hashed).
+- CSRF: Hono `csrf()` on `/api/*` plus `SameSite=Lax` cookies.
+- In development (`APP_ENV` ≠ production) emails aren't sent; links are logged and kept in `devOutbox` for tests. Admins also get the invite link back to share directly. The Resend fallback isn't implemented yet.
+
+**Import**
+
+- `src/worker/import/seed-list.ts` is the source of truth for the original list (names cleaned up, e.g. "Blade II", "VisionQuest", "Shang-Chi and the Legend of the Ten Rings"; release years, franchise, TMDB search overrides, MCU phase where certain).
+- Matcher auto-accepts only confident, unambiguous movies/shows; One-Shots, specials, 2025+ and upcoming titles always go to review. Matching and committing run in small batches (8 / 4 rows per request) to stay under subrequest limits; the UI loops.
+- Without a TMDB key, "Import without TMDB" imports every row from the list alone (shows get an empty Season 1).
+
+**Testing**
+
+- Tests call the Hono app directly (`app.request(..., env)`) in the Workers runtime. Storage is not isolated per test in this plugin version, so `test/apply-migrations.ts` wipes and re-seeds D1 before each test.

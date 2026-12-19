@@ -1,0 +1,50 @@
+{
+	"name": "marveltrack",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "cf dev",
+		"build": "cf build",
+		"deploy": "cf deploy",
+		"types": "cf workers types",
+		"typecheck": "cf workers types && tsc -p tsconfig.json && tsc -p tsconfig.client.json",
+		"lint": "vp lint",
+		"format": "vp fmt",
+		"test": "vp test run",
+		"db:generate": "drizzle-kit generate",
+		"db:migrate:local": "cf d1 migrations apply 00000000-0000-4000-8000-00000000d1d1 --local",
+		"db:migrate:remote": "cf d1 migrations apply"
+	},
+	"dependencies": {
+		"@fontsource/bebas-neue": "^5.3.1",
+		"drizzle-orm": "^0.45.4",
+		"hono": "^5.0.3",
+		"react": "^19.3.1",
+		"react-dom": "^19.3.1",
+		"react-router": "^8.5.5",
+		"zod": "^4.6.7"
+	},
+	"devDependencies": {
+		"@cloudflare/oxlint-config": "^0.3.0",
+		"@cloudflare/vite-plugin": "^2.2.0",
+		"@cloudflare/vitest-plugin": "^1.13.0",
+		"@tailwindcss/vite": "^4.3.5",
+		"@types/react": "^19.3.4",
+		"@types/react-dom": "^19.3.0",
+		"@vitejs/plugin-react": "^6.3.1",
+		"cf": "^1.2.0",
+		"drizzle-kit": "^0.31.11",
+		"tailwindcss": "^4.3.5",
+		"typescript": "^7.1.2",
+		"vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
+		"vite-plus": "1.10.0",
+		"vitest": "5.1.2"
+	},
+	"overrides": {
+		"vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
+		"vitest": "5.1.2"
+	},
+	"engines": {
+		"node": "^22.19.0 || ^24.11.0 || >=26.0.0"
+	}
+}

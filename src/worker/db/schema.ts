@@ -1,0 +1,387 @@
+import { sql } from "drizzle-orm";
+import {
+	index,
+	integer,
+	primaryKey,
+	sqliteTable,
+	text,
+	uniqueIndex,
+} from "drizzle-orm/sqlite-core";
+
+// Conventions: timestamps are integer milliseconds since epoch (UTC).
+// Calendar dates (release dates, watch dates) are 'YYYY-MM-DD' text.
+
+const now = sql`(unixepoch('subsec') * 1000)`;
+const createdAt = () => integer("created_at", { mode: "timestamp_ms" }).notNull().default(now);
+
+export const TARGET_TYPES = ["title", "season", "episode"] as const;
+export type TargetType = (typeof TARGET_TYPES)[number];
+
+// ---------- People & auth ----------
+
+export const users = sqliteTable("users", {
+	id: integer("id").primaryKey({ autoIncrement: true }),
+	// Null for placeholder profiles that nobody has claimed yet.
+	email: text("email").unique(),
+	displayName: text("display_name").notNull(),
+	emoji: text("emoji").notNull(),
+	avatarUrl: text("avatar_url"),
+	role: text("role", { enum: ["admin", "member"] })
+		.notNull()
+		.default("member"),
+	// Single-letter code used by the original group-chat list (L, C, I, E, T).
+	importCode: text("import_code").unique(),
+	claimedAt: integer("claimed_at", { mode: "timestamp_ms" }),
+	createdAt: createdAt(),
+});
+
+export const invites = sqliteTable(
+	"invites",
+	{
+		id: integer("id").primaryKey({ autoIncrement: true }),
+		email: text("email").notNull(),
+		tokenHash: text("token_hash").notNull().unique(),
+		// Placeholder profile the invitee takes over (keeps imported history).
+		userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
+		// Used to create a new profile when the invite isn't linked to a placeholder.
+		displayName: text("display_name"),
+		emoji: text("emoji"),
+		invitedBy: integer("invited_by").references(() => users.id, { onDelete: "set null" }),
+		expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+		usedAt: integer("used_at", { mode: "timestamp_ms" }),
+		revokedAt: integer("revoked_at", { mode: "timestamp_ms" }),
+		createdAt: createdAt(),
+	},
+	(t) => [index("invites_email_idx").on(t.email)],
+);
+
+export const loginTokens = sqliteTable("login_tokens", {
+	id: integer("id").primaryKey({ autoIncrement: true }),
+	userId: integer("user_id")
+		.notNull()
+		.references(() => users.id, { onDelete: "cascade" }),
+	tokenHash: text("token_hash").notNull().unique(),
+	expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+	usedAt: integer("used_at", { mode: "timestamp_ms" }),
+	createdAt: createdAt(),
+});
+
+export const sessions = sqliteTable(
+	"sessions",
+	{
+		// SHA-256 of the cookie value; the raw session id never touches the database.
+		id: text("id").primaryKey(),
+		userId: integer("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+		createdAt: createdAt(),
+	},
+	(t) => [index("sessions_user_idx").on(t.userId)],
+);
+
+// Fixed-window counters for magic-link rate limiting.
+export const rateLimits = sqliteTable("rate_limits", {
+	key: text("key").primaryKey(),
+	windowStart: integer("window_start").notNull(),
+	count: integer("count").notNull(),
+});
+
+// ---------- Catalog ----------
+
+export const titles = sqliteTable(
+	"titles",
+	{
+		id: integer("id").primaryKey({ autoIncrement: true }),
+		tmdbId: integer("tmdb_id"),
+		tmdbType: text("tmdb_type", { enum: ["movie", "tv"] }),
+		kind: text("kind", { enum: ["movie", "show", "one_shot", "special"] }).notNull(),
+		name: text("name").notNull(),
+		shortName: text("short_name"),
+		slug: text("slug").notNull().unique(),
+		franchise: text("franchise", { enum: ["MCU", "Fox", "Sony", "Netflix", "Other"] }).notNull(),
+		saga: text("saga"),
+		phase: integer("phase"),
+		releaseDate: text("release_date"),
+		runtimeMin: integer("runtime_min"),
+		posterPath: text("poster_path"),
+		overview: text("overview"),
+		releaseOrder: integer("release_order").notNull(),
+		chronoOrder: integer("chrono_order"),
+		status: text("status", { enum: ["released", "upcoming"] })
+			.notNull()
+			.default("released"),
+		tracked: integer("tracked", { mode: "boolean" }).notNull().default(true),
+		createdAt: createdAt(),
+	},
+	(t) => [uniqueIndex("titles_tmdb_idx").on(t.tmdbType, t.tmdbId)],
+);
+
+export const seasons = sqliteTable(
+	"seasons",
+	{
+		id: integer("id").primaryKey({ autoIncrement: true }),
+		titleId: integer("title_id")
+			.notNull()
+			.references(() => titles.id, { onDelete: "cascade" }),
+		number: integer("number").notNull(),
+		name: text("name"),
+		releaseDate: text("release_date"),
+		episodeCount: integer("episode_count"),
+		listOrder: integer("list_order"),
+		chronoOrder: integer("chrono_order"),
+	},
+	(t) => [uniqueIndex("seasons_title_number_idx").on(t.titleId, t.number)],
+);
+
+export const episodes = sqliteTable(
+	"episodes",
+	{
+		id: integer("id").primaryKey({ autoIncrement: true }),
+		seasonId: integer("season_id")
+			.notNull()
+			.references(() => seasons.id, { onDelete: "cascade" }),
+		number: integer("number").notNull(),
+		name: text("name"),
+		airDate: text("air_date"),
+		runtimeMin: integer("runtime_min"),
+	},
+	(t) => [uniqueIndex("episodes_season_number_idx").on(t.seasonId, t.number)],
+);
+
+// ---------- Watching & opinions ----------
+
+export const watchLogs = sqliteTable(
+	"watch_logs",
+	{
+		id: integer("id").primaryKey({ autoIncrement: true }),
+		userId: integer("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		targetType: text("target_type", { enum: TARGET_TYPES }).notNull(),
+		targetId: integer("target_id").notNull(),
+		watchedOn: text("watched_on"),
+		source: text("source", { enum: ["import", "manual", "party"] })
+			.notNull()
+			.default("manual"),
+		partyId: integer("party_id"),
+		createdAt: createdAt(),
+	},
+	(t) => [
+		index("watch_logs_user_target_idx").on(t.userId, t.targetType, t.targetId),
+		index("watch_logs_target_idx").on(t.targetType, t.targetId),
+	],
+);
+
+export const ratings = sqliteTable(
+	"ratings",
+	{
+		userId: integer("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		targetType: text("target_type", { enum: ["title", "season"] }).notNull(),
+		targetId: integer("target_id").notNull(),
+		// Half-star steps: 1 = 0.5 stars … 10 = 5 stars.
+		stars: integer("stars").notNull(),
+		review: text("review"),
+		hasSpoilers: integer("has_spoilers", { mode: "boolean" }).notNull().default(false),
+		updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().default(now),
+	},
+	(t) => [primaryKey({ columns: [t.userId, t.targetType, t.targetId] })],
+);
+
+export const tierEntries = sqliteTable(
+	"tier_entries",
+	{
+		userId: integer("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		targetType: text("target_type", { enum: ["title", "season"] }).notNull(),
+		targetId: integer("target_id").notNull(),
+		tier: text("tier", { enum: ["S", "A", "B", "C", "D", "F"] }).notNull(),
+		position: integer("position").notNull(),
+	},
+	(t) => [primaryKey({ columns: [t.userId, t.targetType, t.targetId] })],
+);
+
+// ---------- Together ----------
+
+export const lists = sqliteTable("lists", {
+	id: integer("id").primaryKey({ autoIncrement: true }),
+	kind: text("kind", { enum: ["group", "personal"] }).notNull(),
+	ownerId: integer("owner_id").references(() => users.id, { onDelete: "cascade" }),
+	name: text("name").notNull(),
+});
+
+export const listItems = sqliteTable(
+	"list_items",
+	{
+		id: integer("id").primaryKey({ autoIncrement: true }),
+		listId: integer("list_id")
+			.notNull()
+			.references(() => lists.id, { onDelete: "cascade" }),
+		targetType: text("target_type", { enum: ["title", "season"] }).notNull(),
+		targetId: integer("target_id").notNull(),
+		addedBy: integer("added_by").references(() => users.id, { onDelete: "set null" }),
+		note: text("note"),
+		position: integer("position").notNull(),
+		createdAt: createdAt(),
+	},
+	(t) => [index("list_items_list_idx").on(t.listId, t.position)],
+);
+
+export const polls = sqliteTable("polls", {
+	id: integer("id").primaryKey({ autoIncrement: true }),
+	createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
+	question: text("question").notNull(),
+	closesAt: integer("closes_at", { mode: "timestamp_ms" }),
+	status: text("status", { enum: ["open", "closed"] })
+		.notNull()
+		.default("open"),
+	winnerItem: integer("winner_item"),
+	createdAt: createdAt(),
+});
+
+export const pollOptions = sqliteTable("poll_options", {
+	id: integer("id").primaryKey({ autoIncrement: true }),
+	pollId: integer("poll_id")
+		.notNull()
+		.references(() => polls.id, { onDelete: "cascade" }),
+	targetType: text("target_type", { enum: ["title", "season"] }).notNull(),
+	targetId: integer("target_id").notNull(),
+});
+
+export const pollVotes = sqliteTable(
+	"poll_votes",
+	{
+		pollId: integer("poll_id")
+			.notNull()
+			.references(() => polls.id, { onDelete: "cascade" }),
+		userId: integer("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		optionId: integer("option_id")
+			.notNull()
+			.references(() => pollOptions.id, { onDelete: "cascade" }),
+	},
+	(t) => [primaryKey({ columns: [t.pollId, t.userId] })],
+);
+
+export const parties = sqliteTable("parties", {
+	id: integer("id").primaryKey({ autoIncrement: true }),
+	hostId: integer("host_id").references(() => users.id, { onDelete: "set null" }),
+	targetType: text("target_type", { enum: TARGET_TYPES }).notNull(),
+	targetId: integer("target_id").notNull(),
+	scheduledAt: integer("scheduled_at", { mode: "timestamp_ms" }).notNull(),
+	location: text("location"),
+	notes: text("notes"),
+	status: text("status", { enum: ["planned", "completed", "cancelled"] })
+		.notNull()
+		.default("planned"),
+	createdAt: createdAt(),
+});
+
+export const partyRsvps = sqliteTable(
+	"party_rsvps",
+	{
+		partyId: integer("party_id")
+			.notNull()
+			.references(() => parties.id, { onDelete: "cascade" }),
+		userId: integer("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		status: text("status", { enum: ["going", "maybe", "no", "attended"] }).notNull(),
+	},
+	(t) => [primaryKey({ columns: [t.partyId, t.userId] })],
+);
+
+// ---------- Competition & social ----------
+
+export const badges = sqliteTable("badges", {
+	id: integer("id").primaryKey({ autoIncrement: true }),
+	key: text("key").notNull().unique(),
+	name: text("name").notNull(),
+	description: text("description").notNull(),
+	icon: text("icon").notNull(),
+});
+
+export const userBadges = sqliteTable(
+	"user_badges",
+	{
+		userId: integer("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		badgeId: integer("badge_id")
+			.notNull()
+			.references(() => badges.id, { onDelete: "cascade" }),
+		earnedAt: integer("earned_at", { mode: "timestamp_ms" }).notNull().default(now),
+	},
+	(t) => [primaryKey({ columns: [t.userId, t.badgeId] })],
+);
+
+export const activity = sqliteTable(
+	"activity",
+	{
+		id: integer("id").primaryKey({ autoIncrement: true }),
+		userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }),
+		type: text("type").notNull(),
+		targetType: text("target_type"),
+		targetId: integer("target_id"),
+		payload: text("payload", { mode: "json" }),
+		createdAt: createdAt(),
+	},
+	(t) => [index("activity_created_idx").on(t.createdAt)],
+);
+
+export const settings = sqliteTable("settings", {
+	key: text("key").primaryKey(),
+	value: text("value").notNull(),
+});
+
+export const providerCache = sqliteTable(
+	"provider_cache",
+	{
+		titleId: integer("title_id")
+			.notNull()
+			.references(() => titles.id, { onDelete: "cascade" }),
+		region: text("region").notNull(),
+		providers: text("providers", { mode: "json" }).notNull(),
+		fetchedAt: integer("fetched_at", { mode: "timestamp_ms" }).notNull(),
+	},
+	(t) => [primaryKey({ columns: [t.titleId, t.region] })],
+);
+
+// ---------- Import of the original group-chat list ----------
+
+export const importRows = sqliteTable("import_rows", {
+	// Row number in the original list; becomes release_order.
+	rowNo: integer("row_no").primaryKey(),
+	name: text("name").notNull(),
+	kind: text("kind", { enum: ["movie", "show", "one_shot", "special"] }).notNull(),
+	franchise: text("franchise", { enum: ["MCU", "Fox", "Sony", "Netflix", "Other"] }).notNull(),
+	year: integer("year"),
+	upcoming: integer("upcoming", { mode: "boolean" }).notNull().default(false),
+	seenBy: text("seen_by").notNull().default(""),
+	tmdbType: text("tmdb_type", { enum: ["movie", "tv"] }).notNull(),
+	// Matcher output: chosen match plus alternatives for the review screen.
+	tmdbId: integer("tmdb_id"),
+	confidence: integer("confidence"),
+	candidates: text("candidates", { mode: "json" }).$type<Array<TmdbCandidate>>(),
+	status: text("status", {
+		enum: ["pending", "matched", "needs_review", "confirmed", "no_match", "committed"],
+	})
+		.notNull()
+		.default("pending"),
+	note: text("note"),
+	chronoOrder: integer("chrono_order"),
+	titleId: integer("title_id").references(() => titles.id, { onDelete: "set null" }),
+});
+
+export type TmdbCandidate = {
+	id: number;
+	name: string;
+	date: string | null;
+	posterPath: string | null;
+	overview: string;
+	score: number;
+};

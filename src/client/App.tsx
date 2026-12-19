@@ -1,0 +1,61 @@
+import { Navigate, Outlet, RouterProvider, createBrowserRouter } from "react-router";
+import { AuthProvider, useAuth } from "./auth.tsx";
+import { Layout } from "./components/Layout.tsx";
+import { Spinner } from "./components/ui.tsx";
+import { Home } from "./pages/Home.tsx";
+import { Login } from "./pages/Login.tsx";
+import { Verify } from "./pages/Verify.tsx";
+import { AdminLayout } from "./pages/admin/Admin.tsx";
+import { ImportReview } from "./pages/admin/ImportReview.tsx";
+import { Members } from "./pages/admin/Members.tsx";
+
+function RequireUser() {
+	const { me, loading } = useAuth();
+	if (loading) {
+		return <Spinner />;
+	}
+	return me ? <Outlet /> : <Navigate to="/login" replace />;
+}
+
+function RequireAdmin() {
+	const { me } = useAuth();
+	return me?.role === "admin" ? <Outlet /> : <Navigate to="/" replace />;
+}
+
+const router = createBrowserRouter([
+	{ path: "/login", element: <Login /> },
+	{ path: "/auth/verify", element: <Verify /> },
+	{
+		element: <RequireUser />,
+		children: [
+			{
+				element: <Layout />,
+				children: [
+					{ index: true, element: <Home /> },
+					{
+						path: "admin",
+						element: <RequireAdmin />,
+						children: [
+							{
+								element: <AdminLayout />,
+								children: [
+									{ index: true, element: <Members /> },
+									{ path: "import", element: <ImportReview /> },
+								],
+							},
+						],
+					},
+					{ path: "*", element: <Navigate to="/" replace /> },
+				],
+			},
+		],
+	},
+]);
+
+export function App() {
+	return (
+		<AuthProvider>
+			<RouterProvider router={router} />
+		</AuthProvider>
+	);
+}

@@ -1,0 +1,74 @@
+import { NavLink, Outlet } from "react-router";
+import { useAuth } from "../auth.tsx";
+
+export function Layout() {
+	const { me, logout } = useAuth();
+	const links = [
+		{ to: "/", label: "Home", icon: "🏠" },
+		...(me?.role === "admin" ? [{ to: "/admin", label: "Admin", icon: "🛡️" }] : []),
+	];
+
+	return (
+		<div className="mx-auto flex min-h-dvh max-w-5xl flex-col">
+			<header className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-ink/90 px-4 py-3 backdrop-blur">
+				<NavLink to="/" className="font-display text-2xl tracking-wider uppercase">
+					<span className="text-hero">Marvel</span> Tracker
+				</NavLink>
+				<nav className="hidden gap-1 sm:flex" aria-label="Main">
+					{links.map((l) => (
+						<NavLink
+							key={l.to}
+							to={l.to}
+							end={l.to === "/"}
+							className={({ isActive }) =>
+								`rounded-lg px-3 py-2 text-sm font-medium ${isActive ? "bg-panel-2 text-white" : "text-muted hover:text-white"}`
+							}
+						>
+							{l.label}
+						</NavLink>
+					))}
+				</nav>
+				{me && (
+					<div className="flex items-center gap-2">
+						<span className="text-2xl" title={me.displayName} aria-hidden>
+							{me.emoji}
+						</span>
+						<button
+							type="button"
+							onClick={() => void logout()}
+							className="text-xs text-muted hover:text-white"
+						>
+							Sign out
+						</button>
+					</div>
+				)}
+			</header>
+
+			<main className="flex-1 px-4 pt-4 pb-24 sm:pb-8">
+				<Outlet />
+			</main>
+
+			{/* Thumb-friendly nav on phones. */}
+			<nav
+				aria-label="Main"
+				className="fixed inset-x-0 bottom-0 z-10 flex border-t border-line bg-ink/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden"
+			>
+				{links.map((l) => (
+					<NavLink
+						key={l.to}
+						to={l.to}
+						end={l.to === "/"}
+						className={({ isActive }) =>
+							`flex flex-1 flex-col items-center gap-0.5 py-2 text-xs ${isActive ? "text-white" : "text-muted"}`
+						}
+					>
+						<span className="text-xl" aria-hidden>
+							{l.icon}
+						</span>
+						{l.label}
+					</NavLink>
+				))}
+			</nav>
+		</div>
+	);
+}
