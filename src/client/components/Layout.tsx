@@ -6,6 +6,7 @@ export function Layout() {
 	const links = [
 		{ to: "/", label: "Home", icon: "🏠" },
 		{ to: "/catalog", label: "Catalog", icon: "🎬" },
+		{ to: "/tiers", label: "Tiers", icon: "🏆" },
 		...(me ? [{ to: `/u/${me.username ?? me.id}`, label: "Me", icon: me.emoji }] : []),
 		...(me?.role === "admin" ? [{ to: "/admin", label: "Admin", icon: "🛡️" }] : []),
 	];

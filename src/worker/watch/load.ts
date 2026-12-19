@@ -168,6 +168,15 @@ export async function loadMembers(d1: D1Database): Promise<Array<MemberRecord>> 
 	return results.map((m) => ({ ...m, claimed: m.username !== null }));
 }
 
+/** Finds a member by username, or by id for placeholders nobody has claimed yet. */
+export function findMember(members: Array<MemberRecord>, key: string): MemberRecord | undefined {
+	const k = key.toLowerCase();
+	return (
+		members.find((m) => m.username === k) ??
+		(/^\d+$/.test(k) ? members.find((m) => m.id === Number(k)) : undefined)
+	);
+}
+
 export function todayUtc(now = Date.now()): string {
 	return new Date(now).toISOString().slice(0, 10);
 }

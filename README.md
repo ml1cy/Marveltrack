@@ -2,7 +2,7 @@
 
 A private web app where a group of friends track which Marvel movies, shows, One-Shots and specials they've watched, rate them, rank them, and plan group watches. See [CLAUDE.md](CLAUDE.md) for the full product spec and build plan.
 
-**Status:** Phases 1–2 are done: invite links with username + password accounts, admin members & invites, import of the original list with a TMDB review screen, the catalog (grid + who's-seen-it matrix, release/timeline order, filters), title pages with watch logging, rewatches, dates and per-episode checklists, and profiles with % complete and hours.
+**Status:** Phases 1–3 are done: invite links with username + password accounts, admin members & invites, import of the original list with a TMDB review screen, the catalog (grid + who's-seen-it matrix, release/timeline order, filters), title pages with watch logging, rewatches, dates and per-episode checklists, profiles with % complete and hours, half-star ratings and reviews with spoiler blur, and personal and group tier lists (drag-and-drop or tap to place).
 
 ## Stack
 

@@ -175,3 +175,25 @@ export function computeStats(
 		firstWatchMinutes,
 	};
 }
+
+/** Keys ("title:1", "season:7") of the units a user has watched. */
+export function watchedUnitKeys(
+	units: Array<Unit>,
+	seasons: Map<number, StatSeason>,
+	logs: UserLogs,
+): Set<string> {
+	const keys = new Set<string>();
+	for (const u of units) {
+		const season = u.type === "season" ? seasons.get(u.id) : undefined;
+		const count =
+			u.type === "title"
+				? titleWatchCount(u.id, logs)
+				: season
+					? seasonWatchCount(season, logs)
+					: 0;
+		if (count > 0) {
+			keys.add(`${u.type}:${u.id}`);
+		}
+	}
+	return keys;
+}

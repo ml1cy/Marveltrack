@@ -6,6 +6,7 @@ import type {
 	EpisodeDetail,
 	MemberWatch,
 	Profile,
+	ProfileReview,
 	RecentWatch,
 	SeasonDetail,
 	TitleDetail,
@@ -20,7 +21,9 @@ import {
 import { requireUser } from "../auth/session.ts";
 import type { AppEnv } from "../env.ts";
 import { parseBody, parseId } from "../lib/http.ts";
+import { loadTitleRatings, ratingSummary } from "../opinions/service.ts";
 import {
+	findMember,
 	loadLogs,
 	loadMembers,
 	loadSeasons,
@@ -37,6 +40,7 @@ import {
 	seasonEpisodesSeen,
 	seasonWatchCount,
 	titleWatchCount,
+	watchedUnitKeys,
 } from "../watch/stats.ts";
 
 // Mounted at the API root, so each route takes requireUser itself (a wildcard `use` would catch
@@ -118,7 +122,7 @@ catalogRoutes.get("/titles/:slug", requireUser, async (c) => {
 		throw new HTTPException(404, { message: "Title not found" });
 	}
 
-	const [members, seasons, logs, mine, episodeRows] = await Promise.all([
+	const [members, seasons, logs, mine, episodeRows, ratings] = await Promise.all([
 		loadMembers(d1),
 		loadSeasons(d1, title.id),
 		loadLogs(d1, { titleId: title.id }),
@@ -144,6 +148,7 @@ catalogRoutes.get("/titles/:slug", requireUser, async (c) => {
 			)
 			.bind(title.id, user.id)
 			.all<EpisodeRow>(),
+		loadTitleRatings(d1, title.id),
 	]);
 
 	const today = todayUtc();
@@ -189,6 +194,11 @@ catalogRoutes.get("/titles/:slug", requireUser, async (c) => {
 				seasonLogs.filter((l) => l.watchedOn !== null).length +
 				episodes.filter((e) => e.myDated).length,
 			episodes,
+			rating: ratingSummary(
+				ratings.get(`season:${s.id}`) ?? [],
+				user.id,
+				seasonWatchCount(s, myUserLogs) > 0,
+			),
 		};
 	});
 
@@ -203,6 +213,14 @@ catalogRoutes.get("/titles/:slug", requireUser, async (c) => {
 	}
 
 	return c.json<TitleDetail>({
+		rating:
+			title.kind === "show"
+				? null
+				: ratingSummary(
+						ratings.get(`title:${title.id}`) ?? [],
+						user.id,
+						titleWatchCount(title.id, myUserLogs) > 0,
+					),
 		title: {
 			id: title.id,
 			slug: title.slug,
@@ -264,20 +282,16 @@ catalogRoutes.delete("/watch/:id", requireUser, async (c) => {
 
 catalogRoutes.get("/users/:user", requireUser, async (c) => {
 	const d1 = c.env.DB;
-	const key = c.req.param("user").toLowerCase();
-	const members = await loadMembers(d1);
-	// Profiles are addressed by username, or by id for placeholders nobody has claimed yet.
-	const member =
-		members.find((m) => m.username === key) ??
-		(/^\d+$/.test(key) ? members.find((m) => m.id === Number(key)) : undefined);
+	const viewerId = me(c).id;
+	const member = findMember(await loadMembers(d1), c.req.param("user"));
 	if (!member) {
 		throw new HTTPException(404, { message: "Member not found" });
 	}
 
-	const [titles, seasons, logs, recent, imported] = await Promise.all([
+	const [titles, seasons, logs, recent, imported, reviews, counts] = await Promise.all([
 		loadTitles(d1),
 		loadSeasons(d1),
-		loadLogs(d1, { userId: member.id }),
+		loadLogs(d1, viewerId === member.id ? { userId: member.id } : {}),
 		d1
 			.prepare(
 				`SELECT w.id, w.target_type AS targetType, t.slug, t.name, t.poster_path AS posterPath,
@@ -294,12 +308,34 @@ catalogRoutes.get("/users/:user", requireUser, async (c) => {
 			.prepare("SELECT COUNT(*) AS n FROM watch_logs WHERE user_id = ?1 AND source = 'import'")
 			.bind(member.id)
 			.first<{ n: number }>(),
+		d1
+			.prepare(
+				`SELECT r.target_type AS targetType, r.target_id AS targetId, r.user_id AS userId, r.stars, r.review,
+					r.has_spoilers AS hasSpoilers, r.updated_at AS updatedAt, t.slug, COALESCE(t.short_name, t.name) AS name,
+					s.number AS seasonNumber, t.poster_path AS posterPath
+				FROM ratings r
+				LEFT JOIN seasons s ON r.target_type = 'season' AND s.id = r.target_id
+				JOIN titles t ON t.id = CASE r.target_type WHEN 'title' THEN r.target_id ELSE s.title_id END
+				WHERE r.user_id = ?1 AND r.review IS NOT NULL
+				ORDER BY r.updated_at DESC LIMIT 20`,
+			)
+			.bind(member.id)
+			.all<Omit<ProfileReview, "viewerWatched" | "hasSpoilers"> & { hasSpoilers: number }>(),
+		d1
+			.prepare(
+				`SELECT (SELECT COUNT(*) FROM ratings WHERE user_id = ?1) AS ratings,
+					(SELECT COUNT(*) FROM tier_entries WHERE user_id = ?1) AS tiers`,
+			)
+			.bind(member.id)
+			.first<{ ratings: number; tiers: number }>(),
 	]);
 
 	const units = listUnits(titles, seasons, todayUtc());
 	const titleMap = new Map(titles.map((t) => [t.id, t]));
 	const seasonMap = new Map(seasons.map((s) => [s.id, s]));
 	const userLogs = logs.get(member.id) ?? emptyLogs();
+	// Reviews are blurred for things the viewer hasn't watched.
+	const viewerWatched = watchedUnitKeys(units, seasonMap, logs.get(viewerId) ?? emptyLogs());
 
 	return c.json<Profile>({
 		member,
@@ -310,5 +346,12 @@ catalogRoutes.get("/users/:user", requireUser, async (c) => {
 		})).filter((f) => f.total > 0),
 		recent: recent.results,
 		importedCount: imported?.n ?? 0,
+		reviews: reviews.results.map((r) => ({
+			...r,
+			hasSpoilers: Boolean(r.hasSpoilers),
+			viewerWatched: viewerWatched.has(`${r.targetType}:${r.targetId}`),
+		})),
+		ratingsCount: counts?.ratings ?? 0,
+		tiersPlaced: counts?.tiers ?? 0,
 	});
 });

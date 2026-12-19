@@ -246,9 +246,12 @@ export type SeasonDetail = {
 	// Dated logs the viewer would lose by unchecking the season (season- and episode-level).
 	myDatedLogs: number;
 	episodes: Array<EpisodeDetail>;
+	rating: RatingSummary;
 };
 
 export type TitleDetail = {
+	// Ratings for a non-show title; seasons carry their own.
+	rating: RatingSummary | null;
 	title: Omit<CatalogTitle, "seen" | "releasedSeasons"> & {
 		saga: string | null;
 		overview: string | null;
@@ -288,4 +291,89 @@ export type Profile = {
 	byFranchise: Array<Stats & { franchise: Franchise }>;
 	recent: Array<RecentWatch>;
 	importedCount: number;
+	reviews: Array<ProfileReview>;
+	ratingsCount: number;
+	tiersPlaced: number;
 };
+
+// ---------- Ratings, reviews & tier lists ----------
+
+export const TIERS = ["S", "A", "B", "C", "D", "F"] as const;
+export type Tier = (typeof TIERS)[number];
+
+/** Something you can rate or rank: a movie / One-Shot / special, or a show's season. */
+export const opinionTargetSchema = z.object({
+	targetType: z.enum(["title", "season"]),
+	targetId: z.number().int().positive(),
+});
+export type OpinionTarget = z.infer<typeof opinionTargetSchema>;
+
+export const REVIEW_MAX = 4000;
+
+export const ratingSchema = opinionTargetSchema.extend({
+	// Half-star steps: 1 = ½ star … 10 = 5 stars.
+	stars: z.number().int().min(1).max(10),
+	review: z.string().trim().max(REVIEW_MAX).nullable().optional(),
+	hasSpoilers: z.boolean().optional(),
+});
+
+export const saveTiersSchema = z.object({
+	// The whole list, in order within each tier. Anything left out goes back to the tray.
+	entries: z.array(opinionTargetSchema.extend({ tier: z.enum(TIERS) })).max(1000),
+});
+
+export type Review = {
+	userId: number;
+	stars: number;
+	review: string | null;
+	hasSpoilers: boolean;
+	updatedAt: number;
+};
+
+export type RatingSummary = {
+	average: number | null;
+	count: number;
+	// Whether the viewer has watched this target (reviews are blurred until they have).
+	viewerWatched: boolean;
+	mine: Review | null;
+	// Everyone's ratings, newest first, the viewer's included.
+	reviews: Array<Review>;
+};
+
+export type TierItem = OpinionTarget & {
+	slug: string;
+	name: string;
+	seasonNumber: number | null;
+	posterPath: string | null;
+	franchise: Franchise;
+	releaseOrder: number;
+};
+
+export type TierList = {
+	member: Member;
+	placed: Array<TierItem & { tier: Tier }>;
+	// Own list only: watched items not placed yet.
+	tray: Array<TierItem>;
+};
+
+export type GroupTierItem = TierItem & {
+	tier: Tier;
+	average: number; // S = 6 … F = 1
+	spread: number; // standard deviation of the placements
+	placements: Array<{ userId: number; tier: Tier }>;
+};
+
+export type GroupTierList = {
+	members: Array<Member>;
+	items: Array<GroupTierItem>;
+	minPlacements: number;
+};
+
+export type ProfileReview = Review &
+	OpinionTarget & {
+		slug: string;
+		name: string;
+		seasonNumber: number | null;
+		posterPath: string | null;
+		viewerWatched: boolean;
+	};

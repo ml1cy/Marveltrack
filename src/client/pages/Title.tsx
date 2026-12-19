@@ -11,6 +11,7 @@ import type {
 } from "../../shared/api.ts";
 import { api } from "../api.ts";
 import { useAuth } from "../auth.tsx";
+import { RatingPanel, Stars } from "../components/rating.tsx";
 import { Button, Card, ErrorNote, Pill, Spinner, fieldClass } from "../components/ui.tsx";
 import {
 	KIND_LABEL,
@@ -177,6 +178,21 @@ export function TitlePage() {
 
 			{title.kind !== "show" && released && <TitleWatches data={data} actions={actions} />}
 
+			{data.rating && released && (
+				<Card>
+					<h2 className="mb-3 text-sm font-semibold tracking-wide text-muted uppercase">
+						Ratings & reviews
+					</h2>
+					<RatingPanel
+						target={{ targetType: "title", targetId: title.id }}
+						summary={data.rating}
+						members={data.members}
+						meId={me.id}
+						onChanged={reload}
+					/>
+				</Card>
+			)}
+
 			{title.kind === "show" &&
 				(data.seasons.length === 0 ? (
 					<Card>
@@ -184,7 +200,14 @@ export function TitlePage() {
 					</Card>
 				) : (
 					data.seasons.map((s) => (
-						<Season key={s.id} season={s} members={data.members} meId={me.id} actions={actions} />
+						<Season
+							key={s.id}
+							season={s}
+							members={data.members}
+							meId={me.id}
+							actions={actions}
+							onRatingChanged={reload}
+						/>
 					))
 				))}
 		</div>
@@ -300,13 +323,16 @@ function Season({
 	members,
 	meId,
 	actions,
+	onRatingChanged,
 }: {
 	season: SeasonDetail;
 	members: Array<Member>;
 	meId: number;
 	actions: Actions;
+	onRatingChanged: () => void;
 }) {
 	const [open, setOpen] = useState(false);
+	const [ratingsOpen, setRatingsOpen] = useState(false);
 	const target: WatchTarget = { targetType: "season", targetId: season.id };
 	const mine = season.seen.find((s) => s.userId === meId);
 	const watched = (mine?.count ?? 0) > 0;
@@ -402,6 +428,40 @@ function Season({
 				</div>
 			) : (
 				<p className="text-xs text-muted">No episode list yet: log the whole season.</p>
+			)}
+
+			{season.released && (
+				<div className="border-t border-line/60 pt-3">
+					<button
+						type="button"
+						aria-expanded={ratingsOpen}
+						onClick={() => setRatingsOpen(!ratingsOpen)}
+						className="flex w-full items-center gap-2 text-left text-sm"
+					>
+						{season.rating.average !== null && <Stars value={season.rating.average} />}
+						<span className="text-gold hover:underline">
+							{season.rating.count === 0
+								? "Rate this season"
+								: `${season.rating.average?.toFixed(1)} · ${season.rating.count} rating${season.rating.count === 1 ? "" : "s"}`}
+							{season.rating.mine ? " · yours " + `${season.rating.mine.stars / 2}★` : ""}
+						</span>
+						<span className="ml-auto text-muted" aria-hidden>
+							{ratingsOpen ? "▴" : "▾"}
+						</span>
+					</button>
+					{ratingsOpen && (
+						<div className="mt-3">
+							<RatingPanel
+								target={{ targetType: "season", targetId: season.id }}
+								summary={season.rating}
+								members={members}
+								meId={meId}
+								onChanged={onRatingChanged}
+								showSummary={false}
+							/>
+						</div>
+					)}
+				</div>
 			)}
 
 			{season.myLogs.length > 0 && (

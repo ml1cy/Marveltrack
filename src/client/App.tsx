@@ -8,6 +8,7 @@ import { Account } from "./pages/Account.tsx";
 import { Catalog } from "./pages/Catalog.tsx";
 import { Profile } from "./pages/Profile.tsx";
 import { TitlePage } from "./pages/Title.tsx";
+import { GroupTiers, MyTiers, UserTiers } from "./pages/Tiers.tsx";
 import { Join } from "./pages/Join.tsx";
 import { Setup } from "./pages/Setup.tsx";
 import { AdminLayout } from "./pages/admin/Admin.tsx";
@@ -41,6 +42,9 @@ const router = createBrowserRouter([
 					{ path: "catalog", element: <Catalog /> },
 					{ path: "t/:slug", element: <TitlePage /> },
 					{ path: "u/:user", element: <Profile /> },
+					{ path: "tiers", element: <MyTiers /> },
+					{ path: "tiers/group", element: <GroupTiers /> },
+					{ path: "tiers/:user", element: <UserTiers /> },
 					{ path: "account", element: <Account /> },
 					{
 						path: "admin",

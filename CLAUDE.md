@@ -8,7 +8,7 @@ A private web app where five friends track which Marvel movies, shows, One-Shots
 
 **Owner / first admin:** Ijaz (🥷🏿). **Members:** Lucas 🥬, Chuck 🏈, Ijaz 🥷🏿, Evan 🌲, Tyler 🐊. Each member's emoji is their avatar fallback and appears in the "who's seen it" matrix. The group may grow; nothing should hard-code five people.
 
-**Status:** Phase 1 (Foundation) and Phase 2 (Catalog & logging) built. Live at marvel.1cy.tech. Next: Phase 3 (Opinions). See "Build notes" at the end for what was decided while building.
+**Status:** Phases 1–3 (Foundation, Catalog & logging, Opinions) built. Live at marvel.1cy.tech. Next: Phase 4 (Together). See "Build notes" at the end for what was decided while building.
 
 ## Decisions (settled — don't re-ask)
 
@@ -158,7 +158,7 @@ Fetch TMDB `watch/providers` per title/show for region US, cache in `provider_ca
 | `/catalog`               | Grid and **matrix view** (rows = titles, columns = members' emojis — recreates the original list). Toggle release/chrono order. Filters: franchise, kind, watched/unwatched by any member, upcoming |
 | `/t/:slug`               | Poster, details, where to stream, who's seen it, log watch / rewatch, rating + review, reviews (blurred), episodes checklist per season, add to list                                                |
 | `/leaderboards`          | Tabs above                                                                                                                                                                                          |
-| `/tiers`                 | Personal tier editor; `/tiers/group` group tier list; `/tiers/:user` someone else's                                                                                                                 |
+| `/tiers`                 | Personal tier editor; `/tiers/group` group tier list; `/tiers/:user` someone else's (built)                                                                                                         |
 | `/lists`                 | Group queue, everyone's personal lists, polls                                                                                                                                                       |
 | `/parties`               | Upcoming + past parties, RSVP, complete                                                                                                                                                             |
 | `/u/:user`               | Profile: emoji, stats, badges, recent watches, reviews, tier list link                                                                                                                              |
@@ -350,6 +350,15 @@ Each phase ends deployable. Write tests for watch logic (rollup, unchecking, % c
 - Seasons with no episode rows (imported without TMDB) can only be logged as a whole season and add 0 minutes to hours.
 - Title and season logs write `watched` / `rewatched` activity rows; episode logs don't (too noisy).
 - Catalog UI: view (grid/matrix) and order (release/timeline) persist in localStorage; filters live in the URL. In the matrix, your own column toggles movies/One-Shots/specials; show cells link to the title page.
+
+**Opinions (Phase 3)**
+
+- Pure rules in `src/worker/opinions/tiers.ts` (group averaging S=6…F=1, nearest tier with halves rounding up, spread = population std dev, min 2 placements; average stars), tested in `test/tiers.test.ts`. Mutations/loaders in `opinions/service.ts`; routes in `routes/opinions.ts`.
+- Endpoints: `PUT /api/ratings` (upsert), `POST /api/ratings/remove`, `PUT /api/tiers` (replaces the whole list; order within a tier = array order), `GET /api/tiers/:user` (tray only for your own list), `GET /api/group-tiers` (not under `/tiers/` so it can't collide with a username).
+- You can only rate or place things you've watched (titles that aren't shows, or seasons). Items already placed stay placed if their watches are later removed. Ratings persist after unwatching too.
+- An empty review is stored as null and can't carry the spoiler flag. Activity: `rated` on a first rating, `reviewed` when review text first appears; payloads never include review text.
+- Spoiler blur is client-side: the API sends review text plus `viewerWatched`; text is blurred when the viewer hasn't watched the target or `has_spoilers` is set, until tapped.
+- Tier editor uses dnd-kit (core + sortable, multi-container) with mouse, touch (press-and-hold) and keyboard sensors, plus tap-to-place via a bottom sheet. Saves the whole list 500 ms after each change.
 
 **Import**
 

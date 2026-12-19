@@ -1,6 +1,7 @@
 import { Link, useParams } from "react-router";
 import type { Profile as ProfileData } from "../../shared/api.ts";
 import { useAuth } from "../auth.tsx";
+import { ReviewText, Stars } from "../components/rating.tsx";
 import { Card, ErrorNote, Pill, Spinner } from "../components/ui.tsx";
 import { Poster, ProgressRing, formatDate, formatHours } from "../components/watch.tsx";
 import { useApi } from "../useApi.ts";
@@ -89,6 +90,49 @@ export function Profile() {
 									aria-valuemax={100}
 								>
 									<div className="h-full rounded-full bg-hero" style={{ width: `${f.percent}%` }} />
+								</div>
+							</li>
+						))}
+					</ul>
+				</Card>
+			)}
+
+			<Card className="flex flex-wrap items-center gap-3">
+				<div className="mr-auto text-sm">
+					<p>
+						<span className="font-semibold">{data.ratingsCount}</span>{" "}
+						<span className="text-muted">rating{data.ratingsCount === 1 ? "" : "s"}</span>
+					</p>
+					<p className="text-muted">{data.tiersPlaced} ranked in their tier list</p>
+				</div>
+				<Link
+					to={isMe ? "/tiers" : `/tiers/${member.username ?? member.id}`}
+					className="rounded-lg bg-panel-2 px-4 py-2 text-sm font-semibold hover:bg-line"
+				>
+					🏆 {isMe ? "My tier list" : "Tier list"}
+				</Link>
+			</Card>
+
+			{data.reviews.length > 0 && (
+				<Card>
+					<h2 className="mb-3 text-sm font-semibold tracking-wide text-muted uppercase">Reviews</h2>
+					<ul className="space-y-4">
+						{data.reviews.map((r) => (
+							<li key={`${r.targetType}:${r.targetId}`} className="flex gap-3">
+								<Link to={`/t/${r.slug}`} className="shrink-0">
+									<Poster path={r.posterPath} name={r.name} size="w92" className="w-10 rounded" />
+								</Link>
+								<div className="min-w-0 flex-1 space-y-1">
+									<p className="flex flex-wrap items-center gap-2 text-sm">
+										<Link to={`/t/${r.slug}`} className="font-medium hover:text-gold">
+											{r.name}
+											{r.seasonNumber !== null && (
+												<span className="text-muted"> · Season {r.seasonNumber}</span>
+											)}
+										</Link>
+										<Stars value={r.stars / 2} />
+									</p>
+									<ReviewText review={r} viewerWatched={r.viewerWatched || isMe} />
 								</div>
 							</li>
 						))}
