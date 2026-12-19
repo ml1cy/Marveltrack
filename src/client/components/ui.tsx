@@ -84,5 +84,7 @@ export function Pill({
 	);
 }
 
-export const inputClass =
-	"min-h-10 w-full rounded-lg border border-line bg-ink px-3 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-gold focus:outline-none";
+/** Form control styling without a width, for controls that set their own. */
+export const fieldClass =
+	"min-h-10 rounded-lg border border-line bg-ink px-3 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-gold focus:outline-none";
+export const inputClass = `${fieldClass} w-full`;

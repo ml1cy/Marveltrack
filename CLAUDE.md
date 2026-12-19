@@ -8,7 +8,7 @@ A private web app where five friends track which Marvel movies, shows, One-Shots
 
 **Owner / first admin:** Ijaz (🥷🏿). **Members:** Lucas 🥬, Chuck 🏈, Ijaz 🥷🏿, Evan 🌲, Tyler 🐊. Each member's emoji is their avatar fallback and appears in the "who's seen it" matrix. The group may grow; nothing should hard-code five people.
 
-**Status:** Phase 1 (Foundation) built, with username/password sign-in via invite links. Next: Phase 2 (Catalog & logging). See "Build notes" at the end for what was decided while building.
+**Status:** Phase 1 (Foundation) and Phase 2 (Catalog & logging) built. Live at marvel.1cy.tech. Next: Phase 3 (Opinions). See "Build notes" at the end for what was decided while building.
 
 ## Decisions (settled — don't re-ask)
 
@@ -339,6 +339,17 @@ Each phase ends deployable. Write tests for watch logic (rollup, unchecking, % c
 - Rate limits (D1 fixed-window, keys hashed, per 15 min): login 10 per username / 30 per IP, setup 10 per IP, invite preview/accept 30 per IP.
 - CSRF: Hono `csrf()` on `/api/*` plus `SameSite=Lax` cookies.
 - Deploy config: `CUSTOM_DOMAIN` and `PRODUCTION_D1_ID` constants at the top of `cloudflare.config.ts`.
+
+**Catalog & logging (Phase 2)**
+
+- Watch rules live in `src/worker/watch/stats.ts` (pure, unit-tested in `test/stats.test.ts`); `load.ts` aggregates D1 rows into them; `service.ts` does the mutations. API in `src/worker/routes/catalog.ts`, mounted at the API root with `requireUser` on each route (a wildcard `use` there would catch every `/api` path).
+- Endpoints: `GET /api/catalog`, `GET /api/titles/:slug`, `POST /api/watch` (log or rewatch), `POST /api/watch/remove` (uncheck), `PATCH|DELETE /api/watch/:id` (own logs only), `GET /api/users/:user` (username, or id for unclaimed placeholders).
+- Shows are logged by season or episode only; title-level logs for shows are rejected. Upcoming titles and seasons with a future release date can't be logged. Watch dates may be at most UTC tomorrow (viewers ahead of UTC).
+- Unchecking a season deletes the user's season-level logs **and** their logs of its episodes (otherwise an episode-complete season would stay checked). Unchecking an episode converts each season-level log into logs of the other episodes (same date/source/party), in one D1 batch.
+- Season watch count = season-level logs + complete passes through the episodes (fewest logs on any episode). Season released = title released and (no season date or date ≤ today UTC).
+- Seasons with no episode rows (imported without TMDB) can only be logged as a whole season and add 0 minutes to hours.
+- Title and season logs write `watched` / `rewatched` activity rows; episode logs don't (too noisy).
+- Catalog UI: view (grid/matrix) and order (release/timeline) persist in localStorage; filters live in the URL. In the matrix, your own column toggles movies/One-Shots/specials; show cells link to the title page.
 
 **Import**
 

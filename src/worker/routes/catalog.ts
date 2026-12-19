@@ -1,0 +1,314 @@
+import { Hono } from "hono";
+import { HTTPException } from "hono/http-exception";
+import type {
+	Catalog,
+	CatalogTitle,
+	EpisodeDetail,
+	MemberWatch,
+	Profile,
+	RecentWatch,
+	SeasonDetail,
+	TitleDetail,
+	WatchLogEntry,
+} from "../../shared/api.ts";
+import {
+	FRANCHISES,
+	addWatchSchema,
+	updateWatchSchema,
+	watchTargetSchema,
+} from "../../shared/api.ts";
+import { requireUser } from "../auth/session.ts";
+import type { AppEnv } from "../env.ts";
+import { parseBody, parseId } from "../lib/http.ts";
+import {
+	loadLogs,
+	loadMembers,
+	loadSeasons,
+	loadTitleBySlug,
+	loadTitles,
+	todayUtc,
+} from "../watch/load.ts";
+import { addWatch, deleteWatch, removeWatch, setWatchDate } from "../watch/service.ts";
+import {
+	computeStats,
+	emptyLogs,
+	isSeasonReleased,
+	listUnits,
+	seasonEpisodesSeen,
+	seasonWatchCount,
+	titleWatchCount,
+} from "../watch/stats.ts";
+
+// Mounted at the API root, so each route takes requireUser itself (a wildcard `use` would catch
+// every /api request).
+export const catalogRoutes = new Hono<AppEnv>();
+
+const me = (c: { var: AppEnv["Variables"] }) => {
+	const user = c.var.user;
+	if (!user) {
+		throw new HTTPException(401, { message: "Sign in first" });
+	}
+	return user;
+};
+
+// ---------- Catalog ----------
+
+catalogRoutes.get("/catalog", requireUser, async (c) => {
+	const d1 = c.env.DB;
+	const [members, titles, seasons, logs] = await Promise.all([
+		loadMembers(d1),
+		loadTitles(d1),
+		loadSeasons(d1),
+		loadLogs(d1),
+	]);
+	const today = todayUtc();
+	const seasonsByTitle = Map.groupBy(seasons, (s) => s.titleId);
+
+	const rows: Array<CatalogTitle> = titles.map((t) => {
+		const released =
+			t.kind === "show"
+				? (seasonsByTitle.get(t.id) ?? []).filter((s) => isSeasonReleased(s, t, today))
+				: [];
+		const seen: CatalogTitle["seen"] = {};
+		for (const [userId, userLogs] of logs) {
+			const n =
+				t.kind === "show"
+					? released.filter((s) => seasonWatchCount(s, userLogs) > 0).length
+					: titleWatchCount(t.id, userLogs);
+			if (n > 0) {
+				seen[userId] = n;
+			}
+		}
+		return {
+			id: t.id,
+			slug: t.slug,
+			name: t.name,
+			shortName: t.shortName,
+			kind: t.kind,
+			franchise: t.franchise,
+			phase: t.phase,
+			releaseDate: t.releaseDate,
+			runtimeMin: t.runtimeMin,
+			posterPath: t.posterPath,
+			releaseOrder: t.releaseOrder,
+			chronoOrder: t.chronoOrder,
+			status: t.status,
+			tracked: t.tracked,
+			releasedSeasons: released.length,
+			seen,
+		};
+	});
+
+	return c.json<Catalog>({ members, titles: rows });
+});
+
+// ---------- Title page ----------
+
+type LogRow = WatchLogEntry & { targetType: "title" | "season"; targetId: number };
+type EpisodeRow = Omit<EpisodeDetail, "myDated" | "watched"> & {
+	seasonId: number;
+	myDated: number;
+};
+
+catalogRoutes.get("/titles/:slug", requireUser, async (c) => {
+	const d1 = c.env.DB;
+	const user = me(c);
+	const title = await loadTitleBySlug(d1, c.req.param("slug"));
+	if (!title) {
+		throw new HTTPException(404, { message: "Title not found" });
+	}
+
+	const [members, seasons, logs, mine, episodeRows] = await Promise.all([
+		loadMembers(d1),
+		loadSeasons(d1, title.id),
+		loadLogs(d1, { titleId: title.id }),
+		d1
+			.prepare(
+				`SELECT id, target_type AS targetType, target_id AS targetId, watched_on AS watchedOn, source,
+					created_at AS createdAt
+				FROM watch_logs WHERE user_id = ?1 AND (
+					(target_type = 'title' AND target_id = ?2)
+					OR (target_type = 'season' AND target_id IN (SELECT id FROM seasons WHERE title_id = ?2)))
+				ORDER BY created_at, id`,
+			)
+			.bind(user.id, title.id)
+			.all<LogRow>(),
+		d1
+			.prepare(
+				`SELECT e.id, e.season_id AS seasonId, e.number, e.name, e.air_date AS airDate,
+					e.runtime_min AS runtimeMin, COUNT(w.id) AS myCount,
+					COALESCE(SUM(w.watched_on IS NOT NULL), 0) AS myDated
+				FROM episodes e JOIN seasons s ON s.id = e.season_id
+				LEFT JOIN watch_logs w ON w.target_type = 'episode' AND w.target_id = e.id AND w.user_id = ?2
+				WHERE s.title_id = ?1 GROUP BY e.id ORDER BY s.number, e.number`,
+			)
+			.bind(title.id, user.id)
+			.all<EpisodeRow>(),
+	]);
+
+	const today = todayUtc();
+	const myLogs = mine.results;
+	const myUserLogs = logs.get(user.id) ?? emptyLogs();
+	const episodesBySeason = Map.groupBy(episodeRows.results, (e) => e.seasonId);
+	const entry = ({ id, watchedOn, source, createdAt }: LogRow): WatchLogEntry => ({
+		id,
+		watchedOn,
+		source,
+		createdAt,
+	});
+
+	const seasonDetails: Array<SeasonDetail> = seasons.map((s) => {
+		const seen: Array<MemberWatch> = [];
+		for (const [userId, userLogs] of logs) {
+			const count = seasonWatchCount(s, userLogs);
+			const episodesSeen = seasonEpisodesSeen(s, userLogs);
+			if (count > 0 || episodesSeen > 0) {
+				seen.push({ userId, count, episodesSeen });
+			}
+		}
+		const seasonLogs = myLogs.filter((l) => l.targetType === "season" && l.targetId === s.id);
+		const coveredBySeason = (myUserLogs.seasons.get(s.id) ?? 0) > 0;
+		const episodes = (episodesBySeason.get(s.id) ?? []).map(
+			({ seasonId: _seasonId, myDated, ...e }): EpisodeDetail => ({
+				...e,
+				myDated: myDated > 0,
+				watched: coveredBySeason || e.myCount > 0,
+			}),
+		);
+		return {
+			id: s.id,
+			number: s.number,
+			name: s.name,
+			releaseDate: s.releaseDate,
+			released: isSeasonReleased(s, title, today),
+			episodeCount: s.episodes,
+			minutes: s.minutes,
+			seen,
+			myLogs: seasonLogs.map(entry),
+			myDatedLogs:
+				seasonLogs.filter((l) => l.watchedOn !== null).length +
+				episodes.filter((e) => e.myDated).length,
+			episodes,
+		};
+	});
+
+	const seen: Array<MemberWatch> = [];
+	if (title.kind !== "show") {
+		for (const [userId, userLogs] of logs) {
+			const count = titleWatchCount(title.id, userLogs);
+			if (count > 0) {
+				seen.push({ userId, count });
+			}
+		}
+	}
+
+	return c.json<TitleDetail>({
+		title: {
+			id: title.id,
+			slug: title.slug,
+			name: title.name,
+			shortName: title.shortName,
+			kind: title.kind,
+			franchise: title.franchise,
+			phase: title.phase,
+			saga: title.saga,
+			releaseDate: title.releaseDate,
+			runtimeMin: title.runtimeMin,
+			posterPath: title.posterPath,
+			overview: title.overview,
+			releaseOrder: title.releaseOrder,
+			chronoOrder: title.chronoOrder,
+			status: title.status,
+			tracked: title.tracked,
+			tmdbId: title.tmdbId,
+			tmdbType: title.tmdbType,
+		},
+		members,
+		seen,
+		myLogs: myLogs.filter((l) => l.targetType === "title").map(entry),
+		seasons: seasonDetails,
+	});
+});
+
+// ---------- Logging ----------
+
+catalogRoutes.post("/watch", requireUser, async (c) => {
+	const body = await parseBody(c, addWatchSchema);
+	const result = await addWatch(
+		c.env.DB,
+		me(c).id,
+		{ targetType: body.targetType, targetId: body.targetId },
+		body.watchedOn ?? null,
+	);
+	return c.json(result, 201);
+});
+
+catalogRoutes.post("/watch/remove", requireUser, async (c) => {
+	const target = await parseBody(c, watchTargetSchema);
+	const removed = await removeWatch(c.env.DB, me(c).id, target);
+	return c.json({ removed });
+});
+
+catalogRoutes.patch("/watch/:id", requireUser, async (c) => {
+	const { watchedOn } = await parseBody(c, updateWatchSchema);
+	await setWatchDate(c.env.DB, me(c).id, parseId(c.req.param("id")), watchedOn);
+	return c.json({ ok: true });
+});
+
+catalogRoutes.delete("/watch/:id", requireUser, async (c) => {
+	await deleteWatch(c.env.DB, me(c).id, parseId(c.req.param("id")));
+	return c.json({ ok: true });
+});
+
+// ---------- Profiles ----------
+
+catalogRoutes.get("/users/:user", requireUser, async (c) => {
+	const d1 = c.env.DB;
+	const key = c.req.param("user").toLowerCase();
+	const members = await loadMembers(d1);
+	// Profiles are addressed by username, or by id for placeholders nobody has claimed yet.
+	const member =
+		members.find((m) => m.username === key) ??
+		(/^\d+$/.test(key) ? members.find((m) => m.id === Number(key)) : undefined);
+	if (!member) {
+		throw new HTTPException(404, { message: "Member not found" });
+	}
+
+	const [titles, seasons, logs, recent, imported] = await Promise.all([
+		loadTitles(d1),
+		loadSeasons(d1),
+		loadLogs(d1, { userId: member.id }),
+		d1
+			.prepare(
+				`SELECT w.id, w.target_type AS targetType, t.slug, t.name, t.poster_path AS posterPath,
+					s.number AS seasonNumber, w.watched_on AS watchedOn, w.source, w.created_at AS createdAt
+				FROM watch_logs w
+				LEFT JOIN seasons s ON w.target_type = 'season' AND s.id = w.target_id
+				JOIN titles t ON t.id = CASE w.target_type WHEN 'title' THEN w.target_id ELSE s.title_id END
+				WHERE w.user_id = ?1 AND w.target_type IN ('title', 'season') AND w.source != 'import'
+				ORDER BY w.created_at DESC, w.id DESC LIMIT 20`,
+			)
+			.bind(member.id)
+			.all<RecentWatch>(),
+		d1
+			.prepare("SELECT COUNT(*) AS n FROM watch_logs WHERE user_id = ?1 AND source = 'import'")
+			.bind(member.id)
+			.first<{ n: number }>(),
+	]);
+
+	const units = listUnits(titles, seasons, todayUtc());
+	const titleMap = new Map(titles.map((t) => [t.id, t]));
+	const seasonMap = new Map(seasons.map((s) => [s.id, s]));
+	const userLogs = logs.get(member.id) ?? emptyLogs();
+
+	return c.json<Profile>({
+		member,
+		stats: computeStats(units, titleMap, seasonMap, userLogs),
+		byFranchise: FRANCHISES.map((franchise) => ({
+			franchise,
+			...computeStats(units, titleMap, seasonMap, userLogs, franchise),
+		})).filter((f) => f.total > 0),
+		recent: recent.results,
+		importedCount: imported?.n ?? 0,
+	});
+});

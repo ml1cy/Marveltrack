@@ -1,0 +1,144 @@
+import { Link, useParams } from "react-router";
+import type { Profile as ProfileData } from "../../shared/api.ts";
+import { useAuth } from "../auth.tsx";
+import { Card, ErrorNote, Pill, Spinner } from "../components/ui.tsx";
+import { Poster, ProgressRing, formatDate, formatHours } from "../components/watch.tsx";
+import { useApi } from "../useApi.ts";
+
+export function Profile() {
+	const { user = "" } = useParams();
+	const { me } = useAuth();
+	const { data, error } = useApi<ProfileData>(`/users/${encodeURIComponent(user)}`);
+
+	if (error) {
+		return <ErrorNote error={error} />;
+	}
+	if (!data) {
+		return <Spinner />;
+	}
+	const { member, stats } = data;
+	const isMe = me?.id === member.id;
+
+	return (
+		<div className="space-y-4">
+			<header className="flex items-center gap-4">
+				<span className="text-6xl" aria-hidden>
+					{member.emoji}
+				</span>
+				<div>
+					<h1 className="font-display text-4xl tracking-wide uppercase">{member.displayName}</h1>
+					<p className="text-sm text-muted">
+						{member.username ? `@${member.username}` : "Hasn't joined yet"}
+						{member.role === "admin" && (
+							<>
+								{" "}
+								<Pill tone="gold">admin</Pill>
+							</>
+						)}
+					</p>
+					{isMe && (
+						<Link to="/account" className="text-sm text-gold underline">
+							Account settings
+						</Link>
+					)}
+				</div>
+			</header>
+
+			<Card className="flex flex-wrap items-center gap-5">
+				<ProgressRing percent={stats.percent} size={112}>
+					<span className="font-display text-3xl">{stats.percent}%</span>
+					<span className="text-[10px] text-muted uppercase">complete</span>
+				</ProgressRing>
+				<dl className="grid flex-1 grid-cols-2 gap-3 text-sm">
+					<div>
+						<dt className="text-muted">Watched</dt>
+						<dd className="font-display text-2xl">
+							{stats.watched} <span className="text-base text-muted">/ {stats.total}</span>
+						</dd>
+					</div>
+					<div>
+						<dt className="text-muted">Hours</dt>
+						<dd className="font-display text-2xl">{formatHours(stats.minutes)}</dd>
+						<dd className="text-xs text-muted">
+							{formatHours(stats.firstWatchMinutes)} first watches
+						</dd>
+					</div>
+				</dl>
+			</Card>
+
+			{data.byFranchise.length > 0 && (
+				<Card>
+					<h2 className="mb-3 text-sm font-semibold tracking-wide text-muted uppercase">
+						By franchise
+					</h2>
+					<ul className="space-y-3">
+						{data.byFranchise.map((f) => (
+							<li key={f.franchise}>
+								<div className="mb-1 flex justify-between text-sm">
+									<span>{f.franchise}</span>
+									<span className="text-muted tabular-nums">
+										{f.watched}/{f.total} · {f.percent}%
+									</span>
+								</div>
+								<div
+									className="h-2 overflow-hidden rounded-full bg-panel-2"
+									role="progressbar"
+									aria-label={`${f.franchise} progress`}
+									aria-valuenow={f.percent}
+									aria-valuemin={0}
+									aria-valuemax={100}
+								>
+									<div className="h-full rounded-full bg-hero" style={{ width: `${f.percent}%` }} />
+								</div>
+							</li>
+						))}
+					</ul>
+				</Card>
+			)}
+
+			<Card>
+				<h2 className="mb-3 text-sm font-semibold tracking-wide text-muted uppercase">
+					Recent watches
+				</h2>
+				{data.recent.length === 0 ? (
+					<p className="text-sm text-muted">Nothing logged here yet.</p>
+				) : (
+					<ul className="space-y-2">
+						{data.recent.map((r) => (
+							<li key={r.id}>
+								<Link
+									to={`/t/${r.slug}`}
+									className="flex items-center gap-3 rounded-lg p-1 hover:bg-panel-2"
+								>
+									<Poster
+										path={r.posterPath}
+										name={r.name}
+										size="w92"
+										className="w-10 shrink-0 rounded"
+									/>
+									<div className="min-w-0">
+										<p className="line-clamp-1 font-medium">
+											{r.name}
+											{r.seasonNumber !== null && (
+												<span className="text-muted"> · Season {r.seasonNumber}</span>
+											)}
+										</p>
+										<p className="text-xs text-muted">
+											{r.watchedOn ? formatDate(r.watchedOn) : "No date"}
+											{r.source === "party" && " · watch party"}
+										</p>
+									</div>
+								</Link>
+							</li>
+						))}
+					</ul>
+				)}
+				{data.importedCount > 0 && (
+					<p className="mt-3 text-xs text-muted">
+						Plus {data.importedCount} watches carried over from the original list.
+					</p>
+				)}
+			</Card>
+		</div>
+	);
+}

@@ -5,6 +5,9 @@ import { Spinner } from "./components/ui.tsx";
 import { Home } from "./pages/Home.tsx";
 import { Login } from "./pages/Login.tsx";
 import { Account } from "./pages/Account.tsx";
+import { Catalog } from "./pages/Catalog.tsx";
+import { Profile } from "./pages/Profile.tsx";
+import { TitlePage } from "./pages/Title.tsx";
 import { Join } from "./pages/Join.tsx";
 import { Setup } from "./pages/Setup.tsx";
 import { AdminLayout } from "./pages/admin/Admin.tsx";
@@ -35,6 +38,9 @@ const router = createBrowserRouter([
 				element: <Layout />,
 				children: [
 					{ index: true, element: <Home /> },
+					{ path: "catalog", element: <Catalog /> },
+					{ path: "t/:slug", element: <TitlePage /> },
+					{ path: "u/:user", element: <Profile /> },
 					{ path: "account", element: <Account /> },
 					{
 						path: "admin",

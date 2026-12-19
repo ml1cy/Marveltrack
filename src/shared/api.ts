@@ -139,3 +139,153 @@ export type ImportSummary = {
 };
 
 export type BatchResult = { processed: number; remaining: number };
+
+// ---------- Catalog & watching ----------
+
+export type Kind = "movie" | "show" | "one_shot" | "special";
+export type Franchise = "MCU" | "Fox" | "Sony" | "Netflix" | "Other";
+export const FRANCHISES: ReadonlyArray<Franchise> = ["MCU", "Fox", "Sony", "Netflix", "Other"];
+export const KINDS: ReadonlyArray<Kind> = ["movie", "show", "one_shot", "special"];
+export const isFranchise = (v: unknown): v is Franchise => FRANCHISES.some((f) => f === v);
+export const isKind = (v: unknown): v is Kind => KINDS.some((k) => k === v);
+
+const isoDate = z
+	.string()
+	.regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD")
+	.refine(
+		(d) =>
+			!Number.isNaN(Date.parse(`${d}T00:00:00Z`)) &&
+			new Date(`${d}T00:00:00Z`).toISOString().startsWith(d),
+		"Not a real date",
+	);
+
+export const watchTargetSchema = z.object({
+	targetType: z.enum(["title", "season", "episode"]),
+	targetId: z.number().int().positive(),
+});
+export type WatchTarget = z.infer<typeof watchTargetSchema>;
+
+export const addWatchSchema = watchTargetSchema.extend({
+	watchedOn: isoDate.nullable().optional(),
+});
+
+export const updateWatchSchema = z.object({ watchedOn: isoDate.nullable() });
+
+export type Member = {
+	id: number;
+	username: string | null;
+	displayName: string;
+	emoji: string;
+	avatarUrl: string | null;
+	role: Role;
+	claimed: boolean;
+};
+
+/** Per-member watch state for one catalog row: watch count for titles, seasons watched for shows. */
+export type Seen = Record<number, number>;
+
+export type CatalogTitle = {
+	id: number;
+	slug: string;
+	name: string;
+	shortName: string | null;
+	kind: Kind;
+	franchise: Franchise;
+	phase: number | null;
+	releaseDate: string | null;
+	runtimeMin: number | null;
+	posterPath: string | null;
+	releaseOrder: number;
+	chronoOrder: number | null;
+	status: "released" | "upcoming";
+	tracked: boolean;
+	// Shows only: seasons released so far (the denominator for `seen`).
+	releasedSeasons: number;
+	seen: Seen;
+};
+
+export type Catalog = { members: Array<Member>; titles: Array<CatalogTitle> };
+
+export type WatchLogEntry = {
+	id: number;
+	watchedOn: string | null;
+	source: "import" | "manual" | "party";
+	createdAt: number;
+};
+
+export type MemberWatch = {
+	userId: number;
+	// Watch count (0 = not seen).
+	count: number;
+	// Seasons only: distinct episodes seen.
+	episodesSeen?: number;
+};
+
+export type EpisodeDetail = {
+	id: number;
+	number: number;
+	name: string | null;
+	airDate: string | null;
+	runtimeMin: number | null;
+	// The viewer's own logs of this episode, and whether the season log covers it.
+	myCount: number;
+	myDated: boolean;
+	watched: boolean;
+};
+
+export type SeasonDetail = {
+	id: number;
+	number: number;
+	name: string | null;
+	releaseDate: string | null;
+	released: boolean;
+	episodeCount: number;
+	minutes: number;
+	seen: Array<MemberWatch>;
+	myLogs: Array<WatchLogEntry>;
+	// Dated logs the viewer would lose by unchecking the season (season- and episode-level).
+	myDatedLogs: number;
+	episodes: Array<EpisodeDetail>;
+};
+
+export type TitleDetail = {
+	title: Omit<CatalogTitle, "seen" | "releasedSeasons"> & {
+		saga: string | null;
+		overview: string | null;
+		tmdbId: number | null;
+		tmdbType: "movie" | "tv" | null;
+	};
+	members: Array<Member>;
+	// Non-show titles: everyone's watch counts, and the viewer's own logs.
+	seen: Array<MemberWatch>;
+	myLogs: Array<WatchLogEntry>;
+	seasons: Array<SeasonDetail>;
+};
+
+export type Stats = {
+	watched: number;
+	total: number;
+	percent: number;
+	minutes: number;
+	firstWatchMinutes: number;
+};
+
+export type RecentWatch = {
+	id: number;
+	targetType: "title" | "season";
+	slug: string;
+	name: string;
+	posterPath: string | null;
+	seasonNumber: number | null;
+	watchedOn: string | null;
+	source: "import" | "manual" | "party";
+	createdAt: number;
+};
+
+export type Profile = {
+	member: Member;
+	stats: Stats;
+	byFranchise: Array<Stats & { franchise: Franchise }>;
+	recent: Array<RecentWatch>;
+	importedCount: number;
+};

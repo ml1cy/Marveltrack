@@ -5,6 +5,8 @@ export function Layout() {
 	const { me } = useAuth();
 	const links = [
 		{ to: "/", label: "Home", icon: "🏠" },
+		{ to: "/catalog", label: "Catalog", icon: "🎬" },
+		...(me ? [{ to: `/u/${me.username ?? me.id}`, label: "Me", icon: me.emoji }] : []),
 		...(me?.role === "admin" ? [{ to: "/admin", label: "Admin", icon: "🛡️" }] : []),
 	];
 

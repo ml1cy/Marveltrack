@@ -9,7 +9,7 @@ import type {
 import type { z } from "zod";
 import type { importRowUpdateSchema } from "../../../shared/api.ts";
 import { api, tmdbImage } from "../../api.ts";
-import { Button, Card, ErrorNote, Pill, Spinner, inputClass } from "../../components/ui.tsx";
+import { Button, Card, ErrorNote, Pill, Spinner, fieldClass } from "../../components/ui.tsx";
 
 const STATUS_LABEL: Record<ImportRowStatus, string> = {
 	pending: "Not matched",
@@ -350,7 +350,7 @@ function RowCard({
 								onChange={(e) => setManualId(e.target.value)}
 								placeholder="TMDB id"
 								aria-label={`TMDB id for ${row.name}`}
-								className={`${inputClass} w-28`}
+								className={`${fieldClass} w-28`}
 								disabled={locked}
 							/>
 							<Button type="submit" variant="ghost" disabled={locked || !manualId}>
@@ -386,7 +386,7 @@ function RowCard({
 										void onUpdate(row.rowNo, { chronoOrder: n });
 									}
 								}}
-								className={`${inputClass} w-16 text-center`}
+								className={`${fieldClass} w-16 text-center`}
 								disabled={locked}
 							/>
 						</label>

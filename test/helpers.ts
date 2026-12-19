@@ -71,3 +71,87 @@ export async function userIdByName(name: string): Promise<number> {
 		.first<{ id: number }>();
 	return row!.id;
 }
+
+export type Fixture = {
+	ironMan: number;
+	daredevil: number;
+	secretWars: number;
+	s1: number;
+	s2: number;
+	s1Episodes: Array<number>;
+	s2Episodes: Array<number>;
+};
+
+/** A tiny catalog: a movie, a two-season show (3 + 2 episodes) and an upcoming movie. */
+export async function seedCatalog(): Promise<Fixture> {
+	const title = (
+		name: string,
+		slug: string,
+		kind: string,
+		franchise: string,
+		order: number,
+		runtime: number | null,
+		status = "released",
+	) =>
+		env.DB.prepare(
+			`INSERT INTO titles (kind, name, slug, franchise, release_order, runtime_min, status, release_date)
+			VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, '2008-05-02') RETURNING id`,
+		)
+			.bind(kind, name, slug, franchise, order, runtime, status)
+			.first<{ id: number }>()
+			.then((r) => r!.id);
+	const ironMan = await title("Iron Man", "iron-man", "movie", "MCU", 1, 126);
+	const daredevil = await title("Daredevil", "daredevil", "show", "Netflix", 2, null);
+	const secretWars = await title(
+		"Avengers: Secret Wars",
+		"avengers-secret-wars",
+		"movie",
+		"MCU",
+		3,
+		150,
+		"upcoming",
+	);
+
+	const season = (n: number) =>
+		env.DB.prepare(
+			"INSERT INTO seasons (title_id, number, name, release_date) VALUES (?1, ?2, ?3, '2015-04-10') RETURNING id",
+		)
+			.bind(daredevil, n, `Season ${n}`)
+			.first<{ id: number }>()
+			.then((r) => r!.id);
+	const s1 = await season(1);
+	const s2 = await season(2);
+	const episodes = async (seasonId: number, runtimes: Array<number>) => {
+		const ids: Array<number> = [];
+		for (const [i, runtime] of runtimes.entries()) {
+			const row = await env.DB.prepare(
+				"INSERT INTO episodes (season_id, number, name, runtime_min) VALUES (?1, ?2, ?3, ?4) RETURNING id",
+			)
+				.bind(seasonId, i + 1, `Episode ${i + 1}`, runtime)
+				.first<{ id: number }>();
+			ids.push(row!.id);
+		}
+		return ids;
+	};
+	return {
+		ironMan,
+		daredevil,
+		secretWars,
+		s1,
+		s2,
+		s1Episodes: await episodes(s1, [50, 55, 60]),
+		s2Episodes: await episodes(s2, [50, 50]),
+	};
+}
+
+/** Admin plus a second signed-in member (Lucas). */
+export async function twoMembers() {
+	const admin = await setupAdmin();
+	const lucasId = await userIdByName("Lucas");
+	const token = await invite(admin, { userId: lucasId });
+	const res = await accept(token, "lucas", "spinach-power-1");
+	if (!res.cookie) {
+		throw new Error("accept failed");
+	}
+	return { admin, adminId: await userIdByName("Ijaz"), lucas: res.cookie, lucasId };
+}
