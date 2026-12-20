@@ -1,3 +1,4 @@
+import { InstallCard } from "../components/InstallCard.tsx";
 import { Link } from "react-router";
 import { useState } from "react";
 import type { FormEvent } from "react";
@@ -38,7 +39,7 @@ export function Account() {
 			</Heading>
 			{me?.role === "admin" && (
 				<Card className="flex flex-wrap items-center justify-between gap-3 sm:hidden">
-					<p className="text-sm text-muted">Invites, members and the catalog import.</p>
+					<p className="text-sm text-muted">Members, the catalog and TMDB, and Discord.</p>
 					<Link
 						to="/admin"
 						className="rounded-lg bg-panel-2 px-4 py-2 text-sm font-semibold hover:bg-line"
@@ -47,6 +48,7 @@ export function Account() {
 					</Link>
 				</Card>
 			)}
+			<InstallCard />
 			<Card>
 				<h2 className="mb-3 font-semibold">Change password</h2>
 				<form onSubmit={submit} className="max-w-sm space-y-4">
@@ -75,6 +77,22 @@ export function Account() {
 			<Button variant="ghost" onClick={() => logout()}>
 				Sign out
 			</Button>
+			<Card className="space-y-1 text-xs text-muted">
+				<h2 className="text-sm font-semibold text-zinc-100">About</h2>
+				<p>
+					Movie and show data, posters and streaming info come from{" "}
+					<a
+						href="https://www.themoviedb.org"
+						target="_blank"
+						rel="noreferrer"
+						className="text-gold underline"
+					>
+						TMDB
+					</a>
+					. This product uses the TMDB API but is not endorsed or certified by TMDB.
+				</p>
+				<p>Streaming data from JustWatch. A fan project; not affiliated with Marvel or Disney.</p>
+			</Card>
 		</div>
 	);
 }

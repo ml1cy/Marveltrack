@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import { importRowUpdateSchema } from "../../shared/api.ts";
+import { importRowUpdateSchema } from "../../shared/schemas.ts";
 import type { ImportCandidate } from "../../shared/api.ts";
 import { importRows } from "../db/schema.ts";
 import type { AppEnv } from "../env.ts";

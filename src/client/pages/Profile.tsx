@@ -137,12 +137,16 @@ export function Profile() {
 							<li
 								key={b.key}
 								title={b.description}
-								className={`flex flex-col items-center gap-1 rounded-xl p-2 text-center ${earned ? "bg-gold/10 ring-1 ring-gold/40" : "bg-panel-2 opacity-45 grayscale"}`}
+								className={`flex flex-col items-center gap-1 rounded-xl p-2 text-center ${earned ? "bg-gold/10 ring-1 ring-gold/40" : "bg-panel-2"}`}
 							>
-								<span className="text-3xl" aria-hidden>
+								<span className={`text-3xl ${earned ? "" : "opacity-40 grayscale"}`} aria-hidden>
 									{b.icon}
 								</span>
-								<span className="text-xs leading-tight font-semibold">{b.name}</span>
+								<span
+									className={`text-xs leading-tight font-semibold ${earned ? "" : "text-muted"}`}
+								>
+									{b.name}
+								</span>
 								<span className="text-[10px] leading-tight text-muted">
 									{earned ? earnedDate(earned.earnedAt) : <span className="sr-only">Locked: </span>}
 									{!earned && b.description}

@@ -437,11 +437,13 @@ function SortableTile({
 			{...attributes}
 			{...listeners}
 			onClick={() => onPick(id)}
-			aria-label={`${itemLabel(item)}: tap to place, or drag`}
 			style={{ transform: CSS.Transform.toString(transform), transition }}
 			className={`touch-manipulation rounded-md ${isDragging ? "opacity-30" : ""}`}
 		>
-			<Tile item={item} />
+			<span aria-hidden>
+				<Tile item={item} />
+			</span>
+			<span className="sr-only">{`${itemLabel(item)}: tap to place, or drag`}</span>
 		</button>
 	);
 }

@@ -17,7 +17,8 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { Link, NavLink, useParams } from "react-router";
+import { Link, useParams } from "react-router";
+import { ListTabs } from "../components/ListTabs.tsx";
 import type { ListItem, ListView, Lists, Member } from "../../shared/api.ts";
 import { NOTE_MAX } from "../../shared/api.ts";
 import { api, send } from "../api.ts";
@@ -26,45 +27,6 @@ import { ItemPicker, ItemRow, Sheet, itemKey, itemLabel } from "../components/it
 import { Button, Card, ErrorNote, Heading, Spinner, inputClass } from "../components/ui.tsx";
 import { profilePath } from "../components/watch.tsx";
 import { useApi } from "../useApi.ts";
-
-const tab = ({ isActive }: { isActive: boolean }) =>
-	`rounded-lg px-3 py-2 text-sm font-medium ${isActive ? "bg-panel-2 text-white" : "text-muted hover:text-white"}`;
-
-export function ListTabs({ members }: { members: Array<Member> }) {
-	const { me } = useAuth();
-	const mine = members.find((m) => m.id === me?.id);
-	return (
-		<nav
-			aria-label="Lists"
-			className="-mx-4 mb-4 flex items-center gap-1 overflow-x-auto px-4 whitespace-nowrap sm:mx-0 sm:flex-wrap sm:px-0"
-		>
-			<NavLink to="/lists" end className={tab}>
-				Queue
-			</NavLink>
-			<NavLink to="/lists/polls" className={tab}>
-				Polls
-			</NavLink>
-			{mine && (
-				<NavLink to={`/lists/${mine.username ?? mine.id}`} className={tab}>
-					My list
-				</NavLink>
-			)}
-			{members
-				.filter((m) => m.id !== me?.id)
-				.map((m) => (
-					<NavLink
-						key={m.id}
-						to={`/lists/${m.username ?? m.id}`}
-						className={tab}
-						title={`${m.displayName}'s list`}
-					>
-						<span aria-hidden>{m.emoji}</span>
-						<span className="sr-only">{m.displayName}'s list</span>
-					</NavLink>
-				))}
-		</nav>
-	);
-}
 
 export function GroupQueue() {
 	const { data, error, reload } = useApi<Lists>("/lists");
@@ -332,11 +294,11 @@ function SortableRow({
 						aria-label={`Reorder ${itemLabel(item.item)}`}
 						className="flex w-6 shrink-0 cursor-grab touch-none flex-col items-center self-stretch justify-center rounded text-muted hover:bg-panel-2 hover:text-white active:cursor-grabbing"
 					>
-						<span className="text-xs font-bold text-zinc-500">{index + 1}</span>
+						<span className="text-xs font-bold text-zinc-400">{index + 1}</span>
 						<span aria-hidden>⠿</span>
 					</button>
 				) : (
-					<span className="w-6 shrink-0 text-center text-xs font-bold text-zinc-500">
+					<span className="w-6 shrink-0 text-center text-xs font-bold text-zinc-400">
 						{index + 1}
 					</span>
 				)}

@@ -7,7 +7,7 @@ import {
 	invitePreviewSchema,
 	loginRequestSchema,
 	setupSchema,
-} from "../../shared/api.ts";
+} from "../../shared/schemas.ts";
 import type { InvitePreview } from "../../shared/api.ts";
 import { LIMITS, hit } from "../auth/rate-limit.ts";
 import { createSession, deleteSessions, destroySession, requireUser } from "../auth/session.ts";

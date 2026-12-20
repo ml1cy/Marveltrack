@@ -1,13 +1,14 @@
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import { createInviteSchema, updateRoleSchema } from "../../shared/api.ts";
+import { createInviteSchema, updateRoleSchema } from "../../shared/schemas.ts";
 import type { AdminUser, CreatedLink, NewMemberInvite } from "../../shared/api.ts";
 import { requireAdmin } from "../auth/session.ts";
 import type { AppEnv } from "../env.ts";
 import { randomToken, sha256Hex } from "../lib/crypto.ts";
 import { parseBody, parseId } from "../lib/http.ts";
 import { importRoutes } from "./import.ts";
+import { catalogAdminRoutes } from "./catalog-admin.ts";
 import { discordRoutes } from "./social.ts";
 
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60_000;
@@ -85,6 +86,7 @@ export const adminRoutes = new Hono<AppEnv>()
 	.use(requireAdmin)
 	.route("/import", importRoutes)
 	.route("/discord", discordRoutes)
+	.route("/catalog", catalogAdminRoutes)
 
 	.get("/users", async (c) => {
 		const db = c.env.DB;

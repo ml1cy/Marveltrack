@@ -1,3 +1,4 @@
+import { WhereToWatch } from "../components/providers.tsx";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 import type {
@@ -141,6 +142,8 @@ export function TitlePage() {
 			</div>
 			{title.overview && <p className="text-sm text-zinc-300 sm:hidden">{title.overview}</p>}
 
+			{data.providers && <WhereToWatch providers={data.providers} />}
+
 			{title.kind !== "show" && <WhoSeen members={data.members} seen={data.seen} />}
 
 			{released && (
@@ -240,16 +243,16 @@ function WhoSeen({ members, seen }: { members: Array<Member>; seen: Array<Member
 				{members.map((m) => {
 					const s = byUser.get(m.id);
 					return (
-						<li
-							key={m.id}
-							className={`flex flex-col items-center gap-1 ${s ? "" : "opacity-35 grayscale"}`}
-						>
+						<li key={m.id} className="flex flex-col items-center gap-1">
 							<MemberEmoji
 								member={m}
-								className="text-3xl"
+								className={`text-3xl ${s ? "" : "opacity-35 grayscale"}`}
 								badge={s && s.count > 1 ? `×${s.count}` : null}
 							/>
-							<span className="text-xs">{m.displayName}</span>
+							<span className={`text-xs ${s ? "" : "text-muted"}`}>
+								{m.displayName}
+								{!s && <span className="sr-only"> (not seen)</span>}
+							</span>
 						</li>
 					);
 				})}
@@ -322,7 +325,7 @@ function History({ logs, actions }: { logs: Array<WatchLogEntry>; actions: Actio
 						type="button"
 						disabled={actions.busy}
 						onClick={() => void actions.remove(l.id)}
-						className="ml-auto rounded px-2 py-1 text-muted hover:text-hero"
+						className="ml-auto rounded px-2 py-1 text-muted hover:text-hero-light"
 						aria-label={`Delete watch ${i + 1}`}
 					>
 						✕

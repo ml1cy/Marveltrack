@@ -24,9 +24,10 @@ export default defineConfig(({ mode }) => ({
 			runWorkerFirst: ["/api/*"],
 		},
 		triggers: [
-			// Daily: TMDB refresh, upcoming → released, streak badges (filled in over later phases).
+			// Daily: cleanup and badges for everyone.
 			triggers.scheduled({ schedule: "17 9 * * *" }),
-			// Every 15 minutes: party reminders, closing due polls, Discord posts.
+			// Every 15 minutes: upcoming → released, a slice of the TMDB refresh (each title about
+			// once a day), party reminders, closing due polls, Discord posts.
 			triggers.scheduled({ schedule: "*/15 * * * *" }),
 		],
 		observability: {
@@ -42,6 +43,9 @@ export default defineConfig(({ mode }) => ({
 			}),
 			// "production" makes the session cookie Secure even behind plain-HTTP previews.
 			APP_ENV: bindings.text(mode === "production" ? "production" : "development"),
+			// Local end-to-end runs only: set TMDB_API_BASE in .dev.vars to point TMDB calls at a fake
+			// server. Empty (the real TMDB) everywhere else.
+			TMDB_API_BASE: mode === "production" ? bindings.text("") : bindings.secret(),
 			// Secrets: set with `cf workers secrets update <NAME>` (see README).
 			TMDB_API_KEY: bindings.secret(),
 			// One-time code for /setup, where the first admin (Ijaz) picks a username and password.

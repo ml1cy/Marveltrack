@@ -2,7 +2,7 @@
 
 A private web app where a group of friends track which Marvel movies, shows, One-Shots and specials they've watched, rate them, rank them, and plan group watches. See [CLAUDE.md](CLAUDE.md) for the full product spec and build plan.
 
-**Status:** Phases 1–5 are done: invite links with username + password accounts, admin members & invites, import of the original list with a TMDB review screen, the catalog (grid + who's-seen-it matrix, release/timeline order, filters), title pages with watch logging, rewatches, dates and per-episode checklists, profiles with % complete and hours, half-star ratings and reviews with spoiler blur, personal and group tier lists (drag-and-drop or tap to place), a shared group queue and personal watchlists, polls, watch parties with RSVPs that log a watch for everyone who came, leaderboards (most watched, hours, badges, ratings; all time / this year / this month), emoji badges and weekly streaks, an activity feed, and Discord posts via webhook with per-event toggles and party reminders.
+**Status:** Phases 1–6 are done: invite links with username + password accounts, admin members & invites, import of the original list with a TMDB review screen, the catalog (grid + who's-seen-it matrix, release/timeline order, filters), title pages with watch logging, rewatches, dates and per-episode checklists, profiles with % complete and hours, half-star ratings and reviews with spoiler blur, personal and group tier lists (drag-and-drop or tap to place), a shared group queue and personal watchlists, polls, watch parties with RSVPs that log a watch for everyone who came, leaderboards (most watched, hours, badges, ratings; all time / this year / this month), emoji badges and weekly streaks, an activity feed, Discord posts via webhook with per-event toggles and party reminders, a TMDB-backed catalog that refreshes itself (posters, runtimes, new seasons and episodes, upcoming → released) with where-to-stream info, an admin catalog editor, and an installable phone app (PWA).
 
 ## Stack
 
@@ -11,7 +11,7 @@ Cloudflare Workers (one Worker serves the API and the SPA) · Hono · D1 + Drizz
 ```
 src/worker/   API (Hono), auth, D1 schema, import pipeline, cron handler
 src/client/   React SPA
-src/shared/   request schemas (zod) and response types used by both
+src/shared/   response types + constants (api.ts) and zod request schemas (schemas.ts)
 migrations/   SQL migrations (drizzle-kit) + member seed
 test/         Workers-runtime tests (Vitest + @cloudflare/vitest-plugin)
 ```
@@ -26,6 +26,19 @@ test/         Workers-runtime tests (Vitest + @cloudflare/vitest-plugin)
 ## Connecting Discord
 
 In Discord, open the channel's settings → Integrations → Webhooks → New Webhook → Copy Webhook URL. In the app, go to Admin → Discord, paste it, pick which events to post, Save, then "Send test message". Only activity after that point is posted. Review text is never sent. Party reminders go out about an hour before the start (the cron runs every 15 minutes).
+
+## TMDB (posters, runtimes, episodes, where to stream)
+
+1. On themoviedb.org: Settings → API → copy the **API Read Access Token** (or the v3 API key).
+2. Set it on the Worker: `cf workers secrets update TMDB_API_KEY` and paste it.
+3. In the app, **Admin → Catalog**: press **Auto-match**. Confident matches link straight away; the rest (One-Shots, specials, recent titles) show "needs a match": open each, pick a candidate or search, and press **Use**.
+4. Press **Sync now** to fetch everything once. After that the cron refreshes a few titles every 15 minutes, so each linked title is refreshed about once a day: posters, dates, runtimes, new seasons and episodes, and US streaming providers. Upcoming titles flip to released on their release date (and post to the feed and Discord).
+
+Admin → Catalog is also where you add a new title (search TMDB, pick franchise and kind) or edit names, franchise, status, dates and release/timeline order.
+
+## Installing on a phone
+
+Open the site, then: iPhone Safari → Share → **Add to Home Screen**; Android Chrome → menu → **Install app** (or the "Get the app" card on Home). It opens full-screen like an app. Offline it still opens, but lists and logging need a connection.
 
 ## Local development
 
@@ -68,4 +81,4 @@ To ship changes later: run `npm run db:migrate:remote -- <database-uuid>` if the
 
 Passwords are hashed with PBKDF2-SHA256 (`PBKDF2_ITERATIONS` in `src/worker/lib/password.ts`, 50,000 by default) so a sign-in fits the Workers Free plan's 10 ms CPU limit. On the Paid plan you can raise it; existing passwords are upgraded the next time each person signs in.
 
-TMDB data and images are provided by TMDB; this product uses the TMDB API but is not endorsed or certified by TMDB.
+TMDB data and images are provided by TMDB; this product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability comes from JustWatch via TMDB.

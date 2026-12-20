@@ -29,6 +29,13 @@
 			"when": 1797724553419,
 			"tag": "0003_social",
 			"breakpoints": true
+		},
+		{
+			"idx": 4,
+			"version": "6",
+			"when": 1797725996232,
+			"tag": "0004_catalog_sync",
+			"breakpoints": true
 		}
 	]
 }

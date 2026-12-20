@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { loadProviders } from "../catalog/sync.ts";
 import { HTTPException } from "hono/http-exception";
 import type {
 	Catalog,
@@ -12,12 +13,8 @@ import type {
 	TitleDetail,
 	WatchLogEntry,
 } from "../../shared/api.ts";
-import {
-	FRANCHISES,
-	addWatchSchema,
-	updateWatchSchema,
-	watchTargetSchema,
-} from "../../shared/api.ts";
+import { FRANCHISES } from "../../shared/api.ts";
+import { addWatchSchema, updateWatchSchema, watchTargetSchema } from "../../shared/schemas.ts";
 import { requireUser } from "../auth/session.ts";
 import type { AppEnv } from "../env.ts";
 import { parseBody, parseId } from "../lib/http.ts";
@@ -124,35 +121,38 @@ catalogRoutes.get("/titles/:slug", requireUser, async (c) => {
 		throw new HTTPException(404, { message: "Title not found" });
 	}
 
-	const [members, seasons, logs, mine, episodeRows, ratings, listed] = await Promise.all([
-		loadMembers(d1),
-		loadSeasons(d1, title.id),
-		loadLogs(d1, { titleId: title.id }),
-		d1
-			.prepare(
-				`SELECT id, target_type AS targetType, target_id AS targetId, watched_on AS watchedOn, source,
+	const [members, seasons, logs, mine, episodeRows, ratings, listed, providers] = await Promise.all(
+		[
+			loadMembers(d1),
+			loadSeasons(d1, title.id),
+			loadLogs(d1, { titleId: title.id }),
+			d1
+				.prepare(
+					`SELECT id, target_type AS targetType, target_id AS targetId, watched_on AS watchedOn, source,
 					created_at AS createdAt
 				FROM watch_logs WHERE user_id = ?1 AND (
 					(target_type = 'title' AND target_id = ?2)
 					OR (target_type = 'season' AND target_id IN (SELECT id FROM seasons WHERE title_id = ?2)))
 				ORDER BY created_at, id`,
-			)
-			.bind(user.id, title.id)
-			.all<LogRow>(),
-		d1
-			.prepare(
-				`SELECT e.id, e.season_id AS seasonId, e.number, e.name, e.air_date AS airDate,
+				)
+				.bind(user.id, title.id)
+				.all<LogRow>(),
+			d1
+				.prepare(
+					`SELECT e.id, e.season_id AS seasonId, e.number, e.name, e.air_date AS airDate,
 					e.runtime_min AS runtimeMin, COUNT(w.id) AS myCount,
 					COALESCE(SUM(w.watched_on IS NOT NULL), 0) AS myDated
 				FROM episodes e JOIN seasons s ON s.id = e.season_id
 				LEFT JOIN watch_logs w ON w.target_type = 'episode' AND w.target_id = e.id AND w.user_id = ?2
 				WHERE s.title_id = ?1 GROUP BY e.id ORDER BY s.number, e.number`,
-			)
-			.bind(title.id, user.id)
-			.all<EpisodeRow>(),
-		loadTitleRatings(d1, title.id),
-		listedForTitle(d1, user.id, title.id),
-	]);
+				)
+				.bind(title.id, user.id)
+				.all<EpisodeRow>(),
+			loadTitleRatings(d1, title.id),
+			listedForTitle(d1, user.id, title.id),
+			loadProviders(d1, title.id),
+		],
+	);
 
 	const today = todayUtc();
 	const myLogs = mine.results;
@@ -217,6 +217,8 @@ catalogRoutes.get("/titles/:slug", requireUser, async (c) => {
 	}
 
 	return c.json<TitleDetail>({
+		providers: providers.providers,
+		providersFetchedAt: providers.fetchedAt,
 		listed: title.kind === "show" ? null : listed({ targetType: "title", targetId: title.id }),
 		rating:
 			title.kind === "show"

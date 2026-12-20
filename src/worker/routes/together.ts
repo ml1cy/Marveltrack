@@ -11,7 +11,7 @@ import {
 	rsvpSchema,
 	updatePartySchema,
 	voteSchema,
-} from "../../shared/api.ts";
+} from "../../shared/schemas.ts";
 import { requireUser } from "../auth/session.ts";
 import type { AppEnv } from "../env.ts";
 import { parseBody, parseId } from "../lib/http.ts";

@@ -1,6 +1,18 @@
 // Minimal TMDB client. TMDB_API_KEY may be a v3 API key or a v4 read access token.
 
 const BASE = "https://api.themoviedb.org/3";
+// TMDB allows up to 20 extra responses per request with append_to_response.
+export const MAX_APPEND = 20;
+
+/** A TMDB failure; `status` is the HTTP status (429 = rate limited, 0 = unreachable). */
+export class TmdbError extends Error {
+	constructor(
+		readonly status: number,
+		path: string,
+	) {
+		super(`TMDB ${status} for ${path}`);
+	}
+}
 
 export type TmdbSearchResult = {
 	id: number;
@@ -50,16 +62,19 @@ export type TmdbSeason = {
 export class Tmdb {
 	constructor(
 		private readonly key: string,
-		private readonly fetcher: typeof fetch = fetch,
+		// Wrapped: the Workers runtime rejects fetch called as a method of another object.
+		private readonly fetcher: typeof fetch = (input, init) => fetch(input, init),
+		private readonly base: string = BASE,
 	) {}
 
 	static fromEnv(env: Env): Tmdb | null {
 		const key = env.TMDB_API_KEY?.trim();
-		return key ? new Tmdb(key) : null;
+		// TMDB_API_BASE is for local end-to-end runs against a fake TMDB; empty in production.
+		return key ? new Tmdb(key, undefined, env.TMDB_API_BASE || BASE) : null;
 	}
 
 	private async get<T>(path: string, params: Record<string, string | number | undefined> = {}) {
-		const url = new URL(BASE + path);
+		const url = new URL(this.base + path);
 		for (const [k, v] of Object.entries(params)) {
 			if (v !== undefined) {
 				url.searchParams.set(k, String(v));
@@ -71,9 +86,15 @@ export class Tmdb {
 		} else {
 			url.searchParams.set("api_key", this.key);
 		}
-		const res = await this.fetcher(url, { headers });
+		let res: Response;
+		try {
+			res = await this.fetcher(url, { headers });
+		} catch {
+			// Status 0: TMDB couldn't be reached at all.
+			throw new TmdbError(0, path);
+		}
 		if (!res.ok) {
-			throw new Error(`TMDB ${res.status} for ${path}`);
+			throw new TmdbError(res.status, path);
 		}
 		return (await res.json()) as T;
 	}
@@ -103,5 +124,32 @@ export class Tmdb {
 
 	season(tvId: number, n: number) {
 		return this.get<TmdbSeason>(`/tv/${tvId}/season/${n}`, { language: "en-US" });
+	}
+
+	/** Movie details with watch providers, in one request. Parse the result with sync.ts. */
+	movieWithProviders(id: number) {
+		return this.get<unknown>(`/movie/${id}`, {
+			language: "en-US",
+			append_to_response: "watch/providers",
+		});
+	}
+
+	/** Show details with watch providers, in one request. */
+	tvWithProviders(id: number) {
+		return this.get<unknown>(`/tv/${id}`, {
+			language: "en-US",
+			append_to_response: "watch/providers",
+		});
+	}
+
+	/** Several seasons (with episodes) of a show in one request, keyed "season/<n>". */
+	tvSeasons(id: number, numbers: Array<number>) {
+		if (numbers.length > MAX_APPEND) {
+			throw new Error("too many seasons for one request");
+		}
+		return this.get<unknown>(`/tv/${id}`, {
+			language: "en-US",
+			append_to_response: numbers.map((n) => `season/${n}`).join(","),
+		});
 	}
 }

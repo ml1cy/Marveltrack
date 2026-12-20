@@ -115,6 +115,9 @@ function Sentence({ event, members }: { event: ActivityEvent; members: Array<Mem
 				</>
 			);
 		}
+		case "released": {
+			return <>{item} is out now 🎬</>;
+		}
 		default: {
 			return null;
 		}
@@ -136,7 +139,10 @@ function EventRow({
 	return (
 		<li className="flex items-start gap-3 py-2">
 			<span className="grid size-9 shrink-0 place-items-center rounded-full bg-panel-2 text-xl">
-				<span aria-hidden>{actor?.emoji ?? (event.type.startsWith("poll") ? "🗳️" : "🍿")}</span>
+				<span aria-hidden>
+					{actor?.emoji ??
+						(event.type.startsWith("poll") ? "🗳️" : event.type === "released" ? "🎬" : "🍿")}
+				</span>
 			</span>
 			<div className="min-w-0 flex-1 text-sm leading-snug">
 				<p>

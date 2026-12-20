@@ -16,7 +16,7 @@ import {
 } from "../components/ui.tsx";
 import { Poster } from "../components/watch.tsx";
 import { useApi } from "../useApi.ts";
-import { ListTabs } from "./Lists.tsx";
+import { ListTabs } from "../components/ListTabs.tsx";
 
 const HOUR = 3_600_000;
 const DEADLINES = [

@@ -1,0 +1,210 @@
+// zod request schemas, validated by the Worker. Kept apart from api.ts so the SPA,
+// which only needs the types and constants there, doesn't bundle zod.
+import { z } from "zod";
+import {
+	DISCORD_EVENTS,
+	DISCORD_WEBHOOK_PATTERN,
+	NOTE_MAX,
+	POLL_OPTIONS_MAX,
+	REVIEW_MAX,
+	RSVP_CHOICES,
+	TIERS,
+} from "./api.ts";
+
+export const usernameSchema = z
+	.string()
+	.trim()
+	.toLowerCase()
+	.regex(
+		/^[a-z0-9][a-z0-9_.-]{2,23}$/,
+		"3–24 characters: letters, numbers, dot, dash or underscore",
+	);
+
+export const passwordSchema = z
+	.string()
+	.min(8, "At least 8 characters")
+	.max(128, "At most 128 characters");
+
+export const loginRequestSchema = z.object({
+	username: z.string().trim().toLowerCase().min(1).max(24),
+	password: z.string().min(1).max(128),
+});
+
+const tokenSchema = z.string().min(20).max(200);
+
+export const invitePreviewSchema = z.object({ token: tokenSchema });
+
+export const acceptInviteSchema = z.object({
+	token: tokenSchema,
+	// Required for new accounts; ignored for password resets (the username stays).
+	username: usernameSchema.optional(),
+	password: passwordSchema,
+});
+
+export const setupSchema = z.object({
+	code: z.string().min(1).max(200),
+	username: usernameSchema,
+	password: passwordSchema,
+});
+
+export const changePasswordSchema = z.object({
+	currentPassword: z.string().min(1).max(128),
+	newPassword: passwordSchema,
+});
+
+export const createInviteSchema = z
+	.object({
+		// Placeholder profile to claim, e.g. "Lucas 🥬", so imported history carries over.
+		userId: z.number().int().positive().optional(),
+		displayName: z.string().trim().min(1).max(40).optional(),
+		emoji: z.string().trim().min(1).max(16).optional(),
+	})
+	.refine((v) => v.userId !== undefined || v.displayName !== undefined, {
+		message: "Pick a placeholder profile or give the new member a name",
+		path: ["displayName"],
+	});
+
+export const updateRoleSchema = z.object({ role: z.enum(["admin", "member"]) });
+
+export const importRowUpdateSchema = z.object({
+	// Omit action to only change chronoOrder.
+	action: z.enum(["confirm", "no_match", "reopen"]).optional(),
+	tmdbId: z.number().int().positive().optional(),
+	chronoOrder: z.number().int().positive().nullable().optional(),
+});
+
+const isoDate = z
+	.string()
+	.regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD")
+	.refine(
+		(d) =>
+			!Number.isNaN(Date.parse(`${d}T00:00:00Z`)) &&
+			new Date(`${d}T00:00:00Z`).toISOString().startsWith(d),
+		"Not a real date",
+	);
+
+export const watchTargetSchema = z.object({
+	targetType: z.enum(["title", "season", "episode"]),
+	targetId: z.number().int().positive(),
+});
+export type WatchTarget = z.infer<typeof watchTargetSchema>;
+
+export const addWatchSchema = watchTargetSchema.extend({
+	watchedOn: isoDate.nullable().optional(),
+});
+
+export const updateWatchSchema = z.object({ watchedOn: isoDate.nullable() });
+
+/** Something you can rate or rank: a movie / One-Shot / special, or a show's season. */
+export const opinionTargetSchema = z.object({
+	targetType: z.enum(["title", "season"]),
+	targetId: z.number().int().positive(),
+});
+export type OpinionTarget = z.infer<typeof opinionTargetSchema>;
+
+export const ratingSchema = opinionTargetSchema.extend({
+	// Half-star steps: 1 = ½ star … 10 = 5 stars.
+	stars: z.number().int().min(1).max(10),
+	review: z.string().trim().max(REVIEW_MAX).nullable().optional(),
+	hasSpoilers: z.boolean().optional(),
+});
+
+export const saveTiersSchema = z.object({
+	// The whole list, in order within each tier. Anything left out goes back to the tray.
+	entries: z.array(opinionTargetSchema.extend({ tier: z.enum(TIERS) })).max(1000),
+});
+
+export const addListItemSchema = opinionTargetSchema.extend({
+	list: z.enum(["group", "mine"]),
+	note: z.string().trim().max(NOTE_MAX).nullable().optional(),
+});
+
+export const listNoteSchema = z.object({ note: z.string().trim().max(NOTE_MAX).nullable() });
+
+export const listOrderSchema = z.object({
+	// Every item id of the list, in the new order.
+	itemIds: z.array(z.number().int().positive()).max(1000),
+});
+
+export const createPollSchema = z.object({
+	question: z.string().trim().min(1, "Ask something").max(140),
+	options: z.array(opinionTargetSchema).min(2, "Pick at least two").max(POLL_OPTIONS_MAX),
+	// When voting ends (ms since epoch, UTC). Null: closed by hand.
+	closesAt: z.number().int().positive().nullable().optional(),
+});
+
+export const voteSchema = z.object({ optionId: z.number().int().positive() });
+
+const partyFields = {
+	scheduledAt: z.number().int().positive(),
+	location: z.string().trim().max(120).nullable().optional(),
+	notes: z.string().trim().max(1000).nullable().optional(),
+};
+
+export const createPartySchema = opinionTargetSchema.extend({
+	...partyFields,
+	pollId: z.number().int().positive().nullable().optional(),
+});
+
+export const updatePartySchema = z.object({
+	scheduledAt: partyFields.scheduledAt.optional(),
+	location: partyFields.location,
+	notes: partyFields.notes,
+});
+
+export const rsvpSchema = z.object({ status: z.enum(RSVP_CHOICES) });
+
+export const completePartySchema = z.object({
+	attendees: z.array(z.number().int().positive()).max(100),
+	// The party's date in the host's time zone; attendees' watches are logged on it.
+	watchedOn: isoDate,
+});
+
+export const discordSettingsSchema = z.object({
+	// Omit to keep the current webhook; null removes it.
+	webhookUrl: z
+		.string()
+		.trim()
+		.regex(
+			DISCORD_WEBHOOK_PATTERN,
+			"Paste a Discord webhook URL (https://discord.com/api/webhooks/…)",
+		)
+		.nullable()
+		.optional(),
+	events: z.array(z.enum(DISCORD_EVENTS)).max(DISCORD_EVENTS.length),
+});
+
+const tmdbTypeSchema = z.enum(["movie", "tv"]);
+
+export const linkTmdbSchema = z.object({
+	// null unlinks the title.
+	tmdb: z.object({ type: tmdbTypeSchema, id: z.number().int().positive() }).nullable(),
+});
+
+export const editTitleSchema = z
+	.object({
+		name: z.string().trim().min(1).max(120),
+		franchise: z.enum(["MCU", "Fox", "Sony", "Netflix", "Other"]),
+		releaseOrder: z.number().int().min(1).max(10_000),
+		chronoOrder: z.number().int().min(1).max(10_000).nullable(),
+		// Linked titles take these from TMDB on the next sync.
+		releaseDate: isoDate.nullable(),
+		status: z.enum(["released", "upcoming"]),
+	})
+	.partial()
+	.refine((v) => Object.keys(v).length > 0, "Nothing to change");
+
+export const addTitleSchema = z.object({
+	tmdbType: tmdbTypeSchema,
+	tmdbId: z.number().int().positive(),
+	kind: z.enum(["movie", "show", "one_shot", "special"]),
+	franchise: z.enum(["MCU", "Fox", "Sony", "Netflix", "Other"]),
+	name: z.string().trim().min(1).max(120),
+	// From the search result, so the status is right even before the first sync.
+	releaseDate: isoDate.nullable(),
+});
+
+export const syncRequestSchema = z.object({
+	// Mark every linked title as due first ("Refresh everything").
+	force: z.boolean().optional(),
+});

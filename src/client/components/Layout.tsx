@@ -1,9 +1,50 @@
-import { NavLink, Outlet, useLocation } from "react-router";
+import { useEffect, useRef } from "react";
+import { NavLink, Outlet, ScrollRestoration, useLocation } from "react-router";
 import { useAuth } from "../auth.tsx";
+import { useOnline } from "../pwa.ts";
+
+const SITE = "Marvel Tracker";
+
+function pageTitle(main: HTMLElement): string {
+	const heading = main.querySelector("h1")?.textContent?.trim();
+	return heading ? `${heading} · ${SITE}` : SITE;
+}
+
+/**
+ * On each route change: name the tab after the page's heading (pages render it
+ * once their data loads, so watch for it) and, after the first page, move focus
+ * to the new content so screen readers start there instead of on the old link.
+ */
+function usePageChange(pathname: string) {
+	const mainRef = useRef<HTMLElement>(null);
+	const shownPath = useRef<string | null>(null);
+	useEffect(() => {
+		const main = mainRef.current;
+		if (!main) {
+			return;
+		}
+		const update = () => {
+			const title = pageTitle(main);
+			if (document.title !== title) {
+				document.title = title;
+			}
+		};
+		update();
+		const observer = new MutationObserver(update);
+		observer.observe(main, { childList: true, subtree: true, characterData: true });
+		if (shownPath.current !== null && shownPath.current !== pathname) {
+			main.focus({ preventScroll: true });
+		}
+		shownPath.current = pathname;
+		return () => observer.disconnect();
+	}, [pathname]);
+	return mainRef;
+}
 
 export function Layout() {
 	const { me } = useAuth();
 	const { pathname } = useLocation();
+	const online = useOnline();
 	const meLink = me ? [{ to: `/u/${me.username ?? me.id}`, label: "Me", icon: me.emoji }] : [];
 	const common = [
 		{ to: "/", label: "Home", icon: "🏠" },
@@ -22,12 +63,19 @@ export function Layout() {
 		...(me?.role === "admin" ? [{ to: "/admin", label: "Admin", icon: "🛡️" }] : []),
 	];
 	const ranksActive = pathname.startsWith("/leaderboards") || pathname.startsWith("/tiers");
+	const mainRef = usePageChange(pathname);
 
 	return (
 		<div className="mx-auto flex min-h-dvh max-w-5xl flex-col">
+			<a
+				href="#main"
+				className="sr-only rounded-lg bg-gold px-3 py-2 font-semibold text-ink focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50"
+			>
+				Skip to content
+			</a>
 			<header className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-ink/90 px-4 py-3 backdrop-blur">
 				<NavLink to="/" className="font-display text-2xl tracking-wider uppercase">
-					<span className="text-hero">Marvel</span> Tracker
+					<span className="text-hero-light">Marvel</span> Tracker
 				</NavLink>
 				<nav className="hidden gap-1 sm:flex" aria-label="Main">
 					{topLinks.map((l) => (
@@ -57,9 +105,21 @@ export function Layout() {
 				)}
 			</header>
 
-			<main className="flex-1 px-4 pt-4 pb-24 sm:pb-8">
+			{!online && (
+				<p role="status" className="bg-gold/15 px-4 py-2 text-center text-sm text-gold">
+					You're offline. Anything you log won't save until you're back.
+				</p>
+			)}
+
+			<main
+				ref={mainRef}
+				id="main"
+				tabIndex={-1}
+				className="flex-1 px-4 pt-4 pb-24 focus:outline-none sm:pb-8"
+			>
 				<Outlet />
 			</main>
+			<ScrollRestoration />
 
 			{/* Thumb-friendly nav on phones. */}
 			<nav

@@ -5,7 +5,7 @@ type Variant = "primary" | "ghost" | "danger";
 const variants: Record<Variant, string> = {
 	primary: "bg-hero text-white hover:bg-hero-dark disabled:bg-hero/40",
 	ghost: "border border-line bg-panel-2 text-zinc-100 hover:border-zinc-500 disabled:opacity-50",
-	danger: "border border-hero/50 text-hero hover:bg-hero/10 disabled:opacity-50",
+	danger: "border border-hero-light/50 text-hero-light hover:bg-hero/10 disabled:opacity-50",
 };
 
 export function Button({

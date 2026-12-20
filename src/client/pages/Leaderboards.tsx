@@ -211,7 +211,7 @@ function RatedList({
 								to={`/t/${it.slug}`}
 								className="flex items-center gap-3 rounded-lg p-1 hover:bg-panel-2"
 							>
-								<span className="w-5 text-center text-xs font-bold text-zinc-500">{i + 1}</span>
+								<span className="w-5 text-center text-xs font-bold text-zinc-400">{i + 1}</span>
 								<Poster
 									path={it.posterPath}
 									name={itemLabel(it)}

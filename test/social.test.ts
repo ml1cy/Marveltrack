@@ -185,6 +185,9 @@ describe("discord formatting", () => {
 		expect(describeEvent(event({}), ctx)).toBe(
 			"🥬 **Lucas** watched [Iron Man](https://tracker.example/t/iron-man)",
 		);
+		expect(describeEvent(event({ type: "released", userId: null }), ctx)).toBe(
+			"🎬 [Iron Man](https://tracker.example/t/iron-man) is out now",
+		);
 		expect(describeEvent(event({ type: "reviewed", stars: 9 }), ctx)).toBe(
 			"🥬 **Lucas** reviewed [Iron Man](https://tracker.example/t/iron-man) ★★★★½ (4.5/5)",
 		);

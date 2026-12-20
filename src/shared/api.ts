@@ -1,67 +1,8 @@
-// Request schemas and response types shared by the Worker and the SPA.
-import { z } from "zod";
+// Response types and shared constants for the Worker and the SPA. Request schemas live
+// in schemas.ts (zod stays out of the SPA bundle).
+import type { OpinionTarget, WatchTarget } from "./schemas.ts";
 
-export const usernameSchema = z
-	.string()
-	.trim()
-	.toLowerCase()
-	.regex(
-		/^[a-z0-9][a-z0-9_.-]{2,23}$/,
-		"3–24 characters: letters, numbers, dot, dash or underscore",
-	);
-
-export const passwordSchema = z
-	.string()
-	.min(8, "At least 8 characters")
-	.max(128, "At most 128 characters");
-
-export const loginRequestSchema = z.object({
-	username: z.string().trim().toLowerCase().min(1).max(24),
-	password: z.string().min(1).max(128),
-});
-
-const tokenSchema = z.string().min(20).max(200);
-
-export const invitePreviewSchema = z.object({ token: tokenSchema });
-
-export const acceptInviteSchema = z.object({
-	token: tokenSchema,
-	// Required for new accounts; ignored for password resets (the username stays).
-	username: usernameSchema.optional(),
-	password: passwordSchema,
-});
-
-export const setupSchema = z.object({
-	code: z.string().min(1).max(200),
-	username: usernameSchema,
-	password: passwordSchema,
-});
-
-export const changePasswordSchema = z.object({
-	currentPassword: z.string().min(1).max(128),
-	newPassword: passwordSchema,
-});
-
-export const createInviteSchema = z
-	.object({
-		// Placeholder profile to claim, e.g. "Lucas 🥬", so imported history carries over.
-		userId: z.number().int().positive().optional(),
-		displayName: z.string().trim().min(1).max(40).optional(),
-		emoji: z.string().trim().min(1).max(16).optional(),
-	})
-	.refine((v) => v.userId !== undefined || v.displayName !== undefined, {
-		message: "Pick a placeholder profile or give the new member a name",
-		path: ["displayName"],
-	});
-
-export const updateRoleSchema = z.object({ role: z.enum(["admin", "member"]) });
-
-export const importRowUpdateSchema = z.object({
-	// Omit action to only change chronoOrder.
-	action: z.enum(["confirm", "no_match", "reopen"]).optional(),
-	tmdbId: z.number().int().positive().optional(),
-	chronoOrder: z.number().int().positive().nullable().optional(),
-});
+export type { OpinionTarget, WatchTarget };
 
 export type Role = "admin" | "member";
 
@@ -148,28 +89,6 @@ export const FRANCHISES: ReadonlyArray<Franchise> = ["MCU", "Fox", "Sony", "Netf
 export const KINDS: ReadonlyArray<Kind> = ["movie", "show", "one_shot", "special"];
 export const isFranchise = (v: unknown): v is Franchise => FRANCHISES.some((f) => f === v);
 export const isKind = (v: unknown): v is Kind => KINDS.some((k) => k === v);
-
-const isoDate = z
-	.string()
-	.regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD")
-	.refine(
-		(d) =>
-			!Number.isNaN(Date.parse(`${d}T00:00:00Z`)) &&
-			new Date(`${d}T00:00:00Z`).toISOString().startsWith(d),
-		"Not a real date",
-	);
-
-export const watchTargetSchema = z.object({
-	targetType: z.enum(["title", "season", "episode"]),
-	targetId: z.number().int().positive(),
-});
-export type WatchTarget = z.infer<typeof watchTargetSchema>;
-
-export const addWatchSchema = watchTargetSchema.extend({
-	watchedOn: isoDate.nullable().optional(),
-});
-
-export const updateWatchSchema = z.object({ watchedOn: isoDate.nullable() });
 
 export type Member = {
 	id: number;
@@ -266,6 +185,9 @@ export type TitleDetail = {
 	seen: Array<MemberWatch>;
 	myLogs: Array<WatchLogEntry>;
 	seasons: Array<SeasonDetail>;
+	// US streaming info; null until the title has been synced from TMDB.
+	providers: Providers | null;
+	providersFetchedAt: number | null;
 };
 
 export type Stats = {
@@ -306,26 +228,7 @@ export type Profile = {
 export const TIERS = ["S", "A", "B", "C", "D", "F"] as const;
 export type Tier = (typeof TIERS)[number];
 
-/** Something you can rate or rank: a movie / One-Shot / special, or a show's season. */
-export const opinionTargetSchema = z.object({
-	targetType: z.enum(["title", "season"]),
-	targetId: z.number().int().positive(),
-});
-export type OpinionTarget = z.infer<typeof opinionTargetSchema>;
-
 export const REVIEW_MAX = 4000;
-
-export const ratingSchema = opinionTargetSchema.extend({
-	// Half-star steps: 1 = ½ star … 10 = 5 stars.
-	stars: z.number().int().min(1).max(10),
-	review: z.string().trim().max(REVIEW_MAX).nullable().optional(),
-	hasSpoilers: z.boolean().optional(),
-});
-
-export const saveTiersSchema = z.object({
-	// The whole list, in order within each tier. Anything left out goes back to the tray.
-	entries: z.array(opinionTargetSchema.extend({ tier: z.enum(TIERS) })).max(1000),
-});
 
 export type Review = {
 	userId: number;
@@ -395,18 +298,6 @@ export type CatalogItem = TierItem & {
 
 export const NOTE_MAX = 200;
 
-export const addListItemSchema = opinionTargetSchema.extend({
-	list: z.enum(["group", "mine"]),
-	note: z.string().trim().max(NOTE_MAX).nullable().optional(),
-});
-
-export const listNoteSchema = z.object({ note: z.string().trim().max(NOTE_MAX).nullable() });
-
-export const listOrderSchema = z.object({
-	// Every item id of the list, in the new order.
-	itemIds: z.array(z.number().int().positive()).max(1000),
-});
-
 export type ListItem = {
 	id: number;
 	item: CatalogItem;
@@ -432,15 +323,6 @@ export type Listed = { group: number | null; mine: number | null };
 export const POLL_OPTIONS_MAX = 10;
 export const POLL_MAX_DAYS = 30;
 
-export const createPollSchema = z.object({
-	question: z.string().trim().min(1, "Ask something").max(140),
-	options: z.array(opinionTargetSchema).min(2, "Pick at least two").max(POLL_OPTIONS_MAX),
-	// When voting ends (ms since epoch, UTC). Null: closed by hand.
-	closesAt: z.number().int().positive().nullable().optional(),
-});
-
-export const voteSchema = z.object({ optionId: z.number().int().positive() });
-
 export type PollOption = { id: number; item: CatalogItem; votes: Array<number> };
 
 export type Poll = {
@@ -464,31 +346,6 @@ export type Polls = { members: Array<Member>; open: Array<Poll>; closed: Array<P
 
 export const RSVP_CHOICES = ["going", "maybe", "no"] as const;
 export type RsvpStatus = (typeof RSVP_CHOICES)[number] | "attended";
-
-const partyFields = {
-	scheduledAt: z.number().int().positive(),
-	location: z.string().trim().max(120).nullable().optional(),
-	notes: z.string().trim().max(1000).nullable().optional(),
-};
-
-export const createPartySchema = opinionTargetSchema.extend({
-	...partyFields,
-	pollId: z.number().int().positive().nullable().optional(),
-});
-
-export const updatePartySchema = z.object({
-	scheduledAt: partyFields.scheduledAt.optional(),
-	location: partyFields.location,
-	notes: partyFields.notes,
-});
-
-export const rsvpSchema = z.object({ status: z.enum(RSVP_CHOICES) });
-
-export const completePartySchema = z.object({
-	attendees: z.array(z.number().int().positive()).max(100),
-	// The party's date in the host's time zone; attendees' watches are logged on it.
-	watchedOn: isoDate,
-});
 
 export type Party = {
 	id: number;
@@ -573,6 +430,8 @@ export const ACTIVITY_TYPES = [
 	"party_completed",
 	"poll_opened",
 	"poll_closed",
+	// An upcoming title reached its release date (no actor).
+	"released",
 ] as const;
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];
 export const isActivityType = (v: unknown): v is ActivityType =>
@@ -608,23 +467,50 @@ export type DiscordEvent = (typeof DISCORD_EVENTS)[number];
 export const DISCORD_WEBHOOK_PATTERN =
 	/^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/;
 
-export const discordSettingsSchema = z.object({
-	// Omit to keep the current webhook; null removes it.
-	webhookUrl: z
-		.string()
-		.trim()
-		.regex(
-			DISCORD_WEBHOOK_PATTERN,
-			"Paste a Discord webhook URL (https://discord.com/api/webhooks/…)",
-		)
-		.nullable()
-		.optional(),
-	events: z.array(z.enum(DISCORD_EVENTS)).max(DISCORD_EVENTS.length),
-});
-
 export type DiscordSettings = {
 	configured: boolean;
 	// The webhook's id, so admins can tell which one is set without exposing its token.
 	webhookId: string | null;
 	events: Array<DiscordEvent>;
 };
+
+// ---------- Catalog data (Phase 6) ----------
+
+export type Provider = { id: number; name: string; logoPath: string | null };
+
+/** US watch providers for a title, from TMDB (data by JustWatch). */
+export type Providers = {
+	// TMDB's watch page for the title, which links on to each service.
+	link: string | null;
+	stream: Array<Provider>;
+	free: Array<Provider>;
+	rent: Array<Provider>;
+	buy: Array<Provider>;
+};
+
+export type TmdbType = "movie" | "tv";
+
+export type AdminCatalogTitle = {
+	id: number;
+	slug: string;
+	name: string;
+	kind: Kind;
+	franchise: Franchise;
+	releaseDate: string | null;
+	status: "released" | "upcoming";
+	releaseOrder: number;
+	chronoOrder: number | null;
+	posterPath: string | null;
+	tmdbId: number | null;
+	tmdbType: TmdbType | null;
+	syncedAt: number | null;
+	syncError: string | null;
+	seasons: number;
+	episodes: number;
+	// Unlinked titles the auto-matcher looked at: its candidates and why it didn't link one.
+	match: { candidates: Array<ImportCandidate>; note: string | null } | null;
+};
+
+export type AdminCatalog = { titles: Array<AdminCatalogTitle>; tmdbConfigured: boolean };
+
+export type SyncBatchResult = { processed: number; remaining: number; failed: number };

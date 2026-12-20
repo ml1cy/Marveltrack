@@ -293,7 +293,7 @@ export function slugify(name: string): string {
 		.replaceAll(/^-+|-+$/g, "");
 }
 
-async function uniqueSlug(db: Db, name: string, year: number | null): Promise<string> {
+export async function uniqueSlug(db: Db, name: string, year: number | null): Promise<string> {
 	const base = slugify(name) || "title";
 	const options = [base, year ? `${base}-${year}` : null].filter((s): s is string => !!s);
 	for (let n = 2; options.length < 10; n++) {

@@ -8,25 +8,50 @@ import { Account } from "./pages/Account.tsx";
 import { Catalog } from "./pages/Catalog.tsx";
 import { Profile } from "./pages/Profile.tsx";
 import { TitlePage } from "./pages/Title.tsx";
-import { GroupTiers, MyTiers, UserTiers } from "./pages/Tiers.tsx";
-import { GroupQueue, MemberList } from "./pages/Lists.tsx";
 import { PartiesPage } from "./pages/Parties.tsx";
 import { PollsPage } from "./pages/Polls.tsx";
 import { Join } from "./pages/Join.tsx";
 import { Setup } from "./pages/Setup.tsx";
-import { AdminLayout } from "./pages/admin/Admin.tsx";
-import { ImportReview } from "./pages/admin/ImportReview.tsx";
-import { Members } from "./pages/admin/Members.tsx";
-import { DiscordAdmin } from "./pages/admin/Discord.tsx";
 import { LeaderboardsPage } from "./pages/Leaderboards.tsx";
 import { ActivityPage } from "./pages/Activity.tsx";
 
+// Code-split the drag-and-drop pages (dnd-kit) and the admin screens: most visits are
+// phones opening Home, the catalog or a title page.
+const tiers = () => import("./pages/Tiers.tsx");
+const lists = () => import("./pages/Lists.tsx");
+const admin = () => import("./pages/admin/Admin.tsx");
+
 function RequireUser() {
-	const { me, loading } = useAuth();
+	const { me, loading, unreachable } = useAuth();
 	if (loading) {
 		return <Spinner />;
 	}
+	if (!me && unreachable) {
+		return <Offline />;
+	}
 	return me ? <Outlet /> : <Navigate to="/login" replace />;
+}
+
+/** Opened from the home screen with no connection: don't bounce a signed-in member to /login. */
+function Offline() {
+	return (
+		<main className="flex min-h-dvh flex-col items-center justify-center gap-3 p-6 text-center">
+			<p className="text-5xl" aria-hidden>
+				📡
+			</p>
+			<h1 className="font-display text-3xl tracking-wide uppercase">You're offline</h1>
+			<p className="max-w-xs text-sm text-muted">
+				Marvel Tracker needs a connection to load what the crew has watched.
+			</p>
+			<button
+				type="button"
+				onClick={() => window.location.reload()}
+				className="rounded-lg bg-hero px-4 py-2 font-semibold text-white hover:bg-hero-dark"
+			>
+				Try again
+			</button>
+		</main>
+	);
 }
 
 function RequireAdmin() {
@@ -48,12 +73,15 @@ const router = createBrowserRouter([
 					{ path: "catalog", element: <Catalog /> },
 					{ path: "t/:slug", element: <TitlePage /> },
 					{ path: "u/:user", element: <Profile /> },
-					{ path: "tiers", element: <MyTiers /> },
-					{ path: "tiers/group", element: <GroupTiers /> },
-					{ path: "tiers/:user", element: <UserTiers /> },
-					{ path: "lists", element: <GroupQueue /> },
+					{ path: "tiers", lazy: async () => ({ Component: (await tiers()).MyTiers }) },
+					{
+						path: "tiers/group",
+						lazy: async () => ({ Component: (await tiers()).GroupTiers }),
+					},
+					{ path: "tiers/:user", lazy: async () => ({ Component: (await tiers()).UserTiers }) },
+					{ path: "lists", lazy: async () => ({ Component: (await lists()).GroupQueue }) },
 					{ path: "lists/polls", element: <PollsPage /> },
-					{ path: "lists/:user", element: <MemberList /> },
+					{ path: "lists/:user", lazy: async () => ({ Component: (await lists()).MemberList }) },
 					{ path: "parties", element: <PartiesPage /> },
 					{ path: "leaderboards", element: <LeaderboardsPage /> },
 					{ path: "activity", element: <ActivityPage /> },
@@ -63,11 +91,32 @@ const router = createBrowserRouter([
 						element: <RequireAdmin />,
 						children: [
 							{
-								element: <AdminLayout />,
+								lazy: async () => ({ Component: (await admin()).AdminLayout }),
 								children: [
-									{ index: true, element: <Members /> },
-									{ path: "import", element: <ImportReview /> },
-									{ path: "discord", element: <DiscordAdmin /> },
+									{
+										index: true,
+										lazy: async () => ({
+											Component: (await import("./pages/admin/Members.tsx")).Members,
+										}),
+									},
+									{
+										path: "catalog",
+										lazy: async () => ({
+											Component: (await import("./pages/admin/Catalog.tsx")).CatalogAdmin,
+										}),
+									},
+									{
+										path: "import",
+										lazy: async () => ({
+											Component: (await import("./pages/admin/ImportReview.tsx")).ImportReview,
+										}),
+									},
+									{
+										path: "discord",
+										lazy: async () => ({
+											Component: (await import("./pages/admin/Discord.tsx")).DiscordAdmin,
+										}),
+									},
 								],
 							},
 						],

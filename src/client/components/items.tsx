@@ -1,6 +1,6 @@
 // Shared pieces for lists, polls and parties: item rows, who's-seen-it emojis, a bottom sheet
 // and a searchable picker over everything that can be listed.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import type { CatalogItem, Member, TierItem } from "../../shared/api.ts";
@@ -21,6 +21,43 @@ export function parseItemKey(key: string | null) {
 	return m ? { targetType: m[1] === "title" ? "title" : "season", targetId: Number(m[2]) } : null;
 }
 
+const FOCUSABLE =
+	'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+// The element that most recently lost focus: when a sheet opens with an autoFocus field,
+// focus has already left the opener by the time the sheet's effect runs.
+let lastFocus: EventTarget | null = null;
+const isFocusable = (t: unknown): t is HTMLElement =>
+	typeof t === "object" && t !== null && "focus" in t && "isConnected" in t;
+if (typeof document !== "undefined") {
+	document.addEventListener("focusout", (e) => {
+		lastFocus = e.target;
+	});
+}
+
+/** Keep Tab inside the dialog: wrap from the last focusable element to the first and back. */
+function trapTab(e: globalThis.KeyboardEvent, box: HTMLElement) {
+	const items = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent);
+	const first = items[0];
+	const last = items.at(-1);
+	if (!first || !last) {
+		e.preventDefault();
+		return;
+	}
+	const active = document.activeElement;
+	if (e.shiftKey && (active === first || active === box)) {
+		e.preventDefault();
+		last.focus();
+	} else if (!e.shiftKey && active === last) {
+		e.preventDefault();
+		first.focus();
+	}
+}
+
+/**
+ * A modal bottom sheet (centered dialog on wider screens). Focus moves into it on open,
+ * stays inside while it's open, and goes back to whatever opened it on close.
+ */
 export function Sheet({
 	title,
 	onClose,
@@ -30,22 +67,50 @@ export function Sheet({
 	onClose: () => void;
 	children: ReactNode;
 }) {
+	const boxRef = useRef<HTMLDivElement>(null);
+	const closeRef = useRef(onClose);
 	useEffect(() => {
-		const onKey = (e: globalThis.KeyboardEvent) => e.key === "Escape" && onClose();
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
+		closeRef.current = onClose;
 	}, [onClose]);
+	useEffect(() => {
+		const box = boxRef.current;
+		// Children mount first, so an autoFocus field inside already has focus; the opener
+		// is whatever was focused just before the sheet appeared.
+		const opener = box?.contains(document.activeElement) ? lastFocus : document.activeElement;
+		if (box && !box.contains(document.activeElement)) {
+			box.focus();
+		}
+		const onKey = (e: globalThis.KeyboardEvent) => {
+			if (e.key === "Escape") {
+				closeRef.current();
+			} else if (e.key === "Tab" && box) {
+				trapTab(e, box);
+			}
+		};
+		window.addEventListener("keydown", onKey);
+		const overflow = document.body.style.overflow;
+		document.body.style.overflow = "hidden";
+		return () => {
+			window.removeEventListener("keydown", onKey);
+			document.body.style.overflow = overflow;
+			if (isFocusable(opener) && opener.isConnected) {
+				opener.focus({ preventScroll: true });
+			}
+		};
+	}, []);
 	return (
 		<div
 			className="fixed inset-0 z-30 flex items-end justify-center bg-black/60 sm:items-center"
 			onClick={onClose}
 		>
 			<div
+				ref={boxRef}
 				role="dialog"
 				aria-modal="true"
 				aria-label={title}
+				tabIndex={-1}
 				onClick={(e) => e.stopPropagation()}
-				className="flex max-h-[88dvh] w-full max-w-md flex-col gap-3 rounded-t-2xl border border-line bg-panel p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:rounded-2xl"
+				className="flex max-h-[88dvh] w-full max-w-md flex-col gap-3 rounded-t-2xl border border-line bg-panel p-4 pb-[max(1rem,env(safe-area-inset-bottom))] focus:outline-none sm:rounded-2xl"
 			>
 				<div className="flex items-center gap-2">
 					<h2 className="mr-auto font-display text-2xl tracking-wide uppercase">{title}</h2>

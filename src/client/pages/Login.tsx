@@ -110,16 +110,16 @@ export function Field({
 
 export function AuthShell({ children }: { children: ReactNode }) {
 	return (
-		<div className="flex min-h-dvh items-center justify-center bg-[radial-gradient(ellipse_at_top,rgba(229,56,59,0.25),transparent_60%)] p-4">
+		<main className="flex min-h-dvh items-center justify-center bg-[radial-gradient(ellipse_at_top,rgba(229,56,59,0.25),transparent_60%)] p-4">
 			<div className="w-full max-w-sm">
 				<h1 className="mb-1 text-center font-display text-5xl tracking-wider uppercase">
-					<span className="text-hero">Marvel</span> Tracker
+					<span className="text-hero-light">Marvel</span> Tracker
 				</h1>
 				<p className="mb-6 text-center text-sm text-muted">Who's seen what, together.</p>
 				<div className="rounded-2xl border border-line bg-panel p-6 shadow-2xl shadow-black/50">
 					{children}
 				</div>
 			</div>
-		</div>
+		</main>
 	);
 }

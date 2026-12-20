@@ -7,7 +7,7 @@ import type {
 	ImportSummary,
 } from "../../../shared/api.ts";
 import type { z } from "zod";
-import type { importRowUpdateSchema } from "../../../shared/api.ts";
+import type { importRowUpdateSchema } from "../../../shared/schemas.ts";
 import { api, tmdbImage } from "../../api.ts";
 import { Button, Card, ErrorNote, Pill, Spinner, fieldClass } from "../../components/ui.tsx";
 

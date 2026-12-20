@@ -7,7 +7,8 @@
 	--color-panel-2: #1d1d28;
 	--color-line: #2a2a38;
 	--color-muted: #8b8b9e;
-	--color-hero: #e5383b;
+	--color-hero: #d02c30;
+	--color-hero-light: #f05a5d;
 	--color-hero-dark: #b3191c;
 	--color-gold: #ffb703;
 	--font-display: "Bebas Neue", "Impact", "Arial Narrow Bold", system-ui, sans-serif;
@@ -24,5 +25,16 @@
 	}
 	:focus-visible {
 		@apply outline-2 outline-offset-2 outline-gold;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
 	}
 }

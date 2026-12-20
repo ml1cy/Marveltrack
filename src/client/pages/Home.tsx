@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import { useAuth } from "../auth.tsx";
 import type { HomeSummary, Profile } from "../../shared/api.ts";
 import { ActivityFeed } from "../components/activity.tsx";
+import { InstallCard } from "../components/InstallCard.tsx";
 import { ItemRow, formatDateTime, fromNow, itemLabel } from "../components/items.tsx";
 import { Card, Heading, Pill, Spinner } from "../components/ui.tsx";
 import { Poster, ProgressRing, formatHours } from "../components/watch.tsx";
@@ -22,6 +23,8 @@ export function Home() {
 			<Heading sub="Who's seen what, together.">
 				Hey {me?.displayName} {me?.emoji}
 			</Heading>
+
+			<InstallCard dismissible />
 
 			<Card className="flex flex-wrap items-center gap-5">
 				{profile ? (
@@ -140,7 +143,7 @@ export function Home() {
 						<ol className="space-y-2">
 							{home.queue.map((q, i) => (
 								<li key={q.id} className="flex items-center gap-2">
-									<span className="w-5 text-center text-xs font-bold text-zinc-500">{i + 1}</span>
+									<span className="w-5 text-center text-xs font-bold text-zinc-400">{i + 1}</span>
 									<div className="min-w-0 flex-1">
 										<ItemRow item={q.item} members={home.members} />
 									</div>

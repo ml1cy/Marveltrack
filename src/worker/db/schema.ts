@@ -107,6 +107,9 @@ export const titles = sqliteTable(
 			.notNull()
 			.default("released"),
 		tracked: integer("tracked", { mode: "boolean" }).notNull().default(true),
+		// Last TMDB refresh (null = due now) and why it failed, if it did.
+		syncedAt: integer("synced_at", { mode: "timestamp_ms" }),
+		syncError: text("sync_error"),
 		createdAt: createdAt(),
 	},
 	(t) => [uniqueIndex("titles_tmdb_idx").on(t.tmdbType, t.tmdbId)],
@@ -362,6 +365,16 @@ export const providerCache = sqliteTable(
 	},
 	(t) => [primaryKey({ columns: [t.titleId, t.region] })],
 );
+
+/** The auto-matcher's last look at an unlinked title: candidates to pick from in Admin → Catalog. */
+export const tmdbMatches = sqliteTable("tmdb_matches", {
+	titleId: integer("title_id")
+		.primaryKey()
+		.references(() => titles.id, { onDelete: "cascade" }),
+	candidates: text("candidates", { mode: "json" }).$type<Array<TmdbCandidate>>().notNull(),
+	note: text("note"),
+	checkedAt: integer("checked_at", { mode: "timestamp_ms" }).notNull(),
+});
 
 // ---------- Import of the original group-chat list ----------
 

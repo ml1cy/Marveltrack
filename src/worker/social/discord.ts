@@ -36,6 +36,7 @@ const COLORS: Record<DiscordEvent, number> = {
 	party_reminder: 0x0e_a5_e9,
 	poll_opened: 0xf9_73_16,
 	poll_closed: 0xf9_73_16,
+	released: 0xe2_36_36,
 };
 
 const isDiscordEvent = (v: unknown): v is DiscordEvent => DISCORD_EVENTS.some((e) => e === v);
@@ -173,6 +174,8 @@ export function describeEvent(e: ActivityEvent, ctx: FormatContext): string {
 			return `${by} started a poll: **${escapeMarkdown(e.question ?? "")}**${ctx.siteUrl ? ` ([vote](${ctx.siteUrl}/lists/polls))` : ""}`;
 		case "poll_closed":
 			return `🗳️ Poll closed${e.question ? `: **${escapeMarkdown(e.question)}**` : ""}${e.winner ? ` → ${link(ctx, e.winner)} wins` : " with no votes"}`;
+		case "released":
+			return `🎬 ${link(ctx, e.item)} is out now`;
 		default:
 			return `${by} did something`;
 	}
