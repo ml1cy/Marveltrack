@@ -7,6 +7,8 @@ export type AppVariables = {
 	user: Me | null;
 	// SHA-256 of the current session cookie (the sessions.id), when signed in.
 	sessionId: string | null;
+	// Members whose badges a mutation may have changed; checked after the response.
+	touched?: Array<number>;
 };
 
 export type AppEnv = { Bindings: Env; Variables: AppVariables };

@@ -2,7 +2,7 @@
 
 A private web app where a group of friends track which Marvel movies, shows, One-Shots and specials they've watched, rate them, rank them, and plan group watches. See [CLAUDE.md](CLAUDE.md) for the full product spec and build plan.
 
-**Status:** Phases 1–4 are done: invite links with username + password accounts, admin members & invites, import of the original list with a TMDB review screen, the catalog (grid + who's-seen-it matrix, release/timeline order, filters), title pages with watch logging, rewatches, dates and per-episode checklists, profiles with % complete and hours, half-star ratings and reviews with spoiler blur, personal and group tier lists (drag-and-drop or tap to place), a shared group queue and personal watchlists, polls, and watch parties with RSVPs that log a watch for everyone who came.
+**Status:** Phases 1–5 are done: invite links with username + password accounts, admin members & invites, import of the original list with a TMDB review screen, the catalog (grid + who's-seen-it matrix, release/timeline order, filters), title pages with watch logging, rewatches, dates and per-episode checklists, profiles with % complete and hours, half-star ratings and reviews with spoiler blur, personal and group tier lists (drag-and-drop or tap to place), a shared group queue and personal watchlists, polls, watch parties with RSVPs that log a watch for everyone who came, leaderboards (most watched, hours, badges, ratings; all time / this year / this month), emoji badges and weekly streaks, an activity feed, and Discord posts via webhook with per-event toggles and party reminders.
 
 ## Stack
 
@@ -22,6 +22,10 @@ test/         Workers-runtime tests (Vitest + @cloudflare/vitest-plugin)
 - The link works once and lasts 7 days. Opening it asks for a username and password; after that the member signs in with those.
 - Forgotten password: an admin makes a **Password reset link** (one use, 24 hours). Using it signs the member out everywhere else.
 - The very first admin account is made at `/setup`, which asks for the `SETUP_CODE` secret. The page stops working once an admin has a username.
+
+## Connecting Discord
+
+In Discord, open the channel's settings → Integrations → Webhooks → New Webhook → Copy Webhook URL. In the app, go to Admin → Discord, paste it, pick which events to post, Save, then "Send test message". Only activity after that point is posted. Review text is never sent. Party reminders go out about an hour before the start (the cron runs every 15 minutes).
 
 ## Local development
 

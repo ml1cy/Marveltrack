@@ -1,19 +1,27 @@
-import { NavLink, Outlet } from "react-router";
+import { NavLink, Outlet, useLocation } from "react-router";
 import { useAuth } from "../auth.tsx";
 
 export function Layout() {
 	const { me } = useAuth();
-	const links = [
+	const { pathname } = useLocation();
+	const meLink = me ? [{ to: `/u/${me.username ?? me.id}`, label: "Me", icon: me.emoji }] : [];
+	const common = [
 		{ to: "/", label: "Home", icon: "🏠" },
 		{ to: "/catalog", label: "Catalog", icon: "🎬" },
 		{ to: "/lists", label: "Lists", icon: "📋" },
 		{ to: "/parties", label: "Parties", icon: "🍿" },
-		{ to: "/tiers", label: "Tiers", icon: "🏆" },
-		...(me ? [{ to: `/u/${me.username ?? me.id}`, label: "Me", icon: me.emoji }] : []),
 	];
+	// Phones get one "Ranks" tab for leaderboards and tier lists (each page links to the other).
+	const links = [...common, { to: "/leaderboards", label: "Ranks", icon: "🏆" }, ...meLink];
 	// Admin stays in the top nav; on phones it's reached from the Account page.
-	const topLinks =
-		me?.role === "admin" ? [...links, { to: "/admin", label: "Admin", icon: "🛡️" }] : links;
+	const topLinks = [
+		...common,
+		{ to: "/leaderboards", label: "Leaderboards", icon: "🏆" },
+		{ to: "/tiers", label: "Tiers", icon: "🏅" },
+		...meLink,
+		...(me?.role === "admin" ? [{ to: "/admin", label: "Admin", icon: "🛡️" }] : []),
+	];
+	const ranksActive = pathname.startsWith("/leaderboards") || pathname.startsWith("/tiers");
 
 	return (
 		<div className="mx-auto flex min-h-dvh max-w-5xl flex-col">
@@ -64,7 +72,7 @@ export function Layout() {
 						to={l.to}
 						end={l.to === "/"}
 						className={({ isActive }) =>
-							`flex flex-1 flex-col items-center gap-0.5 py-2 text-xs ${isActive ? "text-white" : "text-muted"}`
+							`flex flex-1 flex-col items-center gap-0.5 py-2 text-xs ${isActive || (l.to === "/leaderboards" && ranksActive) ? "text-white" : "text-muted"}`
 						}
 					>
 						<span className="text-xl" aria-hidden>

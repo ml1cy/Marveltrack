@@ -288,6 +288,8 @@ export const parties = sqliteTable("parties", {
 	// The poll this party was planned from, if any.
 	pollId: integer("poll_id").references(() => polls.id, { onDelete: "set null" }),
 	completedAt: integer("completed_at", { mode: "timestamp_ms" }),
+	// When the Discord reminder went out (or was skipped), so it's sent once.
+	remindedAt: integer("reminded_at", { mode: "timestamp_ms" }),
 	createdAt: createdAt(),
 });
 

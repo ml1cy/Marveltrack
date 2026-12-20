@@ -8,7 +8,7 @@ A private web app where five friends track which Marvel movies, shows, One-Shots
 
 **Owner / first admin:** Ijaz (🥷🏿). **Members:** Lucas 🥬, Chuck 🏈, Ijaz 🥷🏿, Evan 🌲, Tyler 🐊. Each member's emoji is their avatar fallback and appears in the "who's seen it" matrix. The group may grow; nothing should hard-code five people.
 
-**Status:** Phases 1–4 (Foundation, Catalog & logging, Opinions, Together) built. Live at marvel.1cy.tech. Next: Phase 5 (Competition & social). See "Build notes" at the end for what was decided while building.
+**Status:** Phases 1–5 (Foundation, Catalog & logging, Opinions, Together, Competition & social) built. Live at marvel.1cy.tech. Next: Phase 6 (Data & polish). See "Build notes" at the end for what was decided while building.
 
 ## Decisions (settled — don't re-ask)
 
@@ -307,8 +307,8 @@ Each phase ends deployable. Write tests for watch logic (rollup, unchecking, % c
 ## Open questions to settle while building
 
 - Site name and domain (a subdomain on a domain Ijaz already has on Cloudflare?).
-- Should hours count rewatches by default, or first watches?
-- Badge art: emoji, or custom icons?
+- Should hours count rewatches by default, or first watches? (Built: hours count rewatches; first-watch hours shown alongside.)
+- Badge art: settled in Phase 5 — emoji.
 
 ## Build notes (decided while building — keep up to date)
 
@@ -370,6 +370,18 @@ Each phase ends deployable. Write tests for watch logic (rollup, unchecking, % c
 - Parties: host (or any admin) edits, cancels or completes; the host is RSVP'd "going" on creation. Times can be up to a month back (to record one after the fact) and a year ahead. Wrap-up opens 3 hours before the start. Completion takes attendees (any member, placeholders included) and the party date in the host's time zone, then in one guarded batch logs `source='party'` watches, sets their RSVP to `attended`, posts `party_completed`, and marks the party completed, so it can't run twice.
 - Activity rows: `poll_opened`, `poll_closed`, `party_scheduled`, `party_completed` (no per-attendee `watched` rows). Discord reminders wait for Phase 5.
 - UI: `/lists` (queue), `/lists/polls`, `/lists/:user`, `/parties` (`?new=title:12&poll=3` prefills the form, `#party-<id>` anchors). Reorder by dragging the ⠿ handle (pointer + keyboard) or "Move to top/bottom" in the ⋯ sheet. Title pages have queue / my-list toggles and "Plan a party". The phone bottom nav is Home, Catalog, Lists, Parties, Tiers, Me; Admin is in the top nav on desktop and on the Account page on phones.
+
+**Competition & social (Phase 5)**
+
+- Badge definitions (key, name, description, emoji) live in `src/shared/badges.ts` so the SPA can show locked badges. Pure rules in `src/worker/social/rules.ts` (collections, streaks, `earnedBadges`, leaderboard periods, rating ranking), tested in `test/social.test.ts`; `social/service.ts` loads facts, awards badges and builds leaderboards and the feed; `social/discord.ts` formats and posts; routes in `routes/social.ts`. Migration `0003_social` adds `parties.reminded_at`.
+- Collection badges name rows of the original list (`seed-list.ts` row numbers, joined through `import_rows.title_id`); a show row means its first season. Added beyond the starter set: Perfectly Balanced (half of all released units) and Whatever It Takes (all of them). Streaks are Monday-based UTC weeks with at least one dated watch (any kind, episodes too); a current streak survives until the end of the week after the last watch; streak badges use the longest streak.
+- Badges are awarded once and never revoked. They're checked for the touched users after each successful watch, watch-date edit, rating and party completion (an app middleware reads `c.var.touched` and runs `afterMutation` in `waitUntil`), and for everyone in the daily cron. The very first run (no `badges_initialized` setting) awards silently with no activity rows, so imported history doesn't flood the feed or Discord.
+- Endpoints: `GET /api/leaderboards?period=all|year|month&franchise=`, `GET /api/activity?before=&limit=&user=` (≤ 50 per page, newest first), admin `GET|PUT /api/admin/discord`, `POST /api/admin/discord/test`.
+- Leaderboards: all time uses the watch rules (% complete, hours with first-watch hours). Year/month count only dated watches by UTC calendar: title/season watches and episode watches separately, minutes from every dated log. Franchise filter applies to watched and hours. Ratings boards need 2+ ratings: highest/lowest by average, most divisive by population std dev (in stars); ratings aren't time-filtered. Ties share a place; members with nothing yet show "–", not a medal.
+- Activity payloads never hold review text. The feed resolves items, poll questions and winners at read time.
+- Discord: webhook URL stored in `settings` (`discord_webhook_url`), validated against discord.com webhook URLs, never returned (the API shows only the webhook id). Event toggles in `discord_events` (default all), including `party_reminder`. Setting a new webhook moves the cursor (`discord_cursor`) to the latest activity, so history isn't posted. Flushes claim the cursor with a compare-and-set before posting (no double posts; a failed post is dropped, not retried), up to 50 events, 10 embeds per message, `allowed_mentions: none`, user text Markdown-escaped. Reviews post stars only. Network errors are caught (test message → 502).
+- Cron: daily `17 9 * * *` (cleanup + badges for all) and `*/15 * * * *`; every run closes due polls, sends party reminders (planned parties starting within 75 minutes, once, via `reminded_at`) and flushes Discord.
+- UI: `/leaderboards` (tabs and filters in the URL), `/activity` (Load more), feed on Home and on profiles, profile badge grid (locked badges faded) and streak, Admin → Discord. Phone bottom nav: Home, Catalog, Lists, Parties, Ranks (leaderboards; also lit on /tiers, and each page links to the other), Me. Desktop top nav has both Leaderboards and Tiers.
 
 **Import**
 

@@ -1,0 +1,1 @@
+ALTER TABLE `parties` ADD `reminded_at` integer;

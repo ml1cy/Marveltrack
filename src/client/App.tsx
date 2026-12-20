@@ -17,6 +17,9 @@ import { Setup } from "./pages/Setup.tsx";
 import { AdminLayout } from "./pages/admin/Admin.tsx";
 import { ImportReview } from "./pages/admin/ImportReview.tsx";
 import { Members } from "./pages/admin/Members.tsx";
+import { DiscordAdmin } from "./pages/admin/Discord.tsx";
+import { LeaderboardsPage } from "./pages/Leaderboards.tsx";
+import { ActivityPage } from "./pages/Activity.tsx";
 
 function RequireUser() {
 	const { me, loading } = useAuth();
@@ -52,6 +55,8 @@ const router = createBrowserRouter([
 					{ path: "lists/polls", element: <PollsPage /> },
 					{ path: "lists/:user", element: <MemberList /> },
 					{ path: "parties", element: <PartiesPage /> },
+					{ path: "leaderboards", element: <LeaderboardsPage /> },
+					{ path: "activity", element: <ActivityPage /> },
 					{ path: "account", element: <Account /> },
 					{
 						path: "admin",
@@ -62,6 +67,7 @@ const router = createBrowserRouter([
 								children: [
 									{ index: true, element: <Members /> },
 									{ path: "import", element: <ImportReview /> },
+									{ path: "discord", element: <DiscordAdmin /> },
 								],
 							},
 						],

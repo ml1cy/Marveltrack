@@ -297,6 +297,8 @@ export type Profile = {
 	reviews: Array<ProfileReview>;
 	ratingsCount: number;
 	tiersPlaced: number;
+	badges: Array<EarnedBadge>;
+	streak: Streak;
 };
 
 // ---------- Ratings, reviews & tier lists ----------
@@ -511,4 +513,118 @@ export type HomeSummary = {
 	queue: Array<ListItem>;
 	queueTotal: number;
 	openPolls: Array<Poll>;
+};
+
+// ---------- Competition & social: leaderboards, badges, activity, Discord ----------
+
+export const PERIODS = ["all", "year", "month"] as const;
+export type Period = (typeof PERIODS)[number];
+export const isPeriod = (v: unknown): v is Period => PERIODS.some((p) => p === v);
+
+export type EarnedBadge = { key: string; earnedAt: number };
+export type Streak = { current: number; longest: number };
+
+export type WatchedRow = {
+	userId: number;
+	// All time: units watched (with total and % complete). Periods: dated title/season watches.
+	watched: number;
+	total: number | null;
+	percent: number | null;
+	// Periods only: dated episode watches.
+	episodes: number;
+};
+
+export type HoursRow = {
+	userId: number;
+	minutes: number;
+	// All time only.
+	firstWatchMinutes: number | null;
+};
+
+export type BadgeRow = Streak & {
+	userId: number;
+	badges: number;
+	// Newest first, up to 5.
+	recent: Array<string>;
+};
+
+export type RatedItem = TierItem & { average: number; spread: number; count: number };
+
+export type Leaderboards = {
+	members: Array<Member>;
+	period: Period;
+	franchise: Franchise | null;
+	// Each list sorted best first.
+	watched: Array<WatchedRow>;
+	hours: Array<HoursRow>;
+	badges: Array<BadgeRow>;
+	ratings: { highest: Array<RatedItem>; lowest: Array<RatedItem>; divisive: Array<RatedItem> };
+	minRatings: number;
+};
+
+export const ACTIVITY_TYPES = [
+	"watched",
+	"rewatched",
+	"rated",
+	"reviewed",
+	"badge",
+	"joined",
+	"party_scheduled",
+	"party_completed",
+	"poll_opened",
+	"poll_closed",
+] as const;
+export type ActivityType = (typeof ACTIVITY_TYPES)[number];
+export const isActivityType = (v: unknown): v is ActivityType =>
+	ACTIVITY_TYPES.some((t) => t === v);
+
+export type ActivityEvent = {
+	id: number;
+	type: ActivityType;
+	userId: number | null;
+	createdAt: number;
+	item: TierItem | null;
+	stars: number | null;
+	watchedOn: string | null;
+	badgeKey: string | null;
+	pollId: number | null;
+	question: string | null;
+	winner: TierItem | null;
+	partyId: number | null;
+	scheduledAt: number | null;
+	attendees: Array<number>;
+};
+
+export type ActivityPage = {
+	members: Array<Member>;
+	events: Array<ActivityEvent>;
+	// Pass as ?before= for the next (older) page.
+	nextBefore: number | null;
+};
+
+export const DISCORD_EVENTS = [...ACTIVITY_TYPES, "party_reminder"] as const;
+export type DiscordEvent = (typeof DISCORD_EVENTS)[number];
+
+export const DISCORD_WEBHOOK_PATTERN =
+	/^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/;
+
+export const discordSettingsSchema = z.object({
+	// Omit to keep the current webhook; null removes it.
+	webhookUrl: z
+		.string()
+		.trim()
+		.regex(
+			DISCORD_WEBHOOK_PATTERN,
+			"Paste a Discord webhook URL (https://discord.com/api/webhooks/…)",
+		)
+		.nullable()
+		.optional(),
+	events: z.array(z.enum(DISCORD_EVENTS)).max(DISCORD_EVENTS.length),
+});
+
+export type DiscordSettings = {
+	configured: boolean;
+	// The webhook's id, so admins can tell which one is set without exposing its token.
+	webhookId: string | null;
+	events: Array<DiscordEvent>;
 };

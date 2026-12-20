@@ -9,6 +9,8 @@ import { authRoutes } from "./routes/auth.ts";
 import { catalogRoutes } from "./routes/catalog.ts";
 import { opinionRoutes } from "./routes/opinions.ts";
 import { togetherRoutes } from "./routes/together.ts";
+import { socialRoutes } from "./routes/social.ts";
+import { afterMutation } from "./social/after.ts";
 
 const app = new Hono<AppEnv>().basePath("/api");
 
@@ -19,6 +21,26 @@ app.use(async (c, next) => {
 	await next();
 });
 app.use(loadSession);
+// After a successful change: award badges it may have earned and post new activity to Discord.
+app.use(async (c, next) => {
+	await next();
+	if (c.req.method === "GET" || c.res.status >= 400) {
+		return;
+	}
+	const work = afterMutation(c.env.DB, c.var.touched);
+	let waitUntil: ((p: Promise<unknown>) => void) | null = null;
+	try {
+		const ctx = c.executionCtx;
+		waitUntil = (p) => ctx.waitUntil(p);
+	} catch {
+		// No execution context (tests): finish before responding.
+	}
+	if (waitUntil) {
+		waitUntil(work);
+	} else {
+		await work;
+	}
+});
 
 app.route("/auth", authRoutes);
 app.get("/me", requireUser, (c) => c.json({ user: c.var.user }));
@@ -32,6 +54,7 @@ app.route("/admin", adminRoutes);
 app.route("/", catalogRoutes);
 app.route("/", opinionRoutes);
 app.route("/", togetherRoutes);
+app.route("/", socialRoutes);
 
 app.notFound((c) => c.json({ error: "Not found" }, 404));
 app.onError((err, c) => {

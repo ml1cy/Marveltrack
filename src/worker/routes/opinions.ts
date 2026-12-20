@@ -31,6 +31,7 @@ const viewer = (c: { var: AppEnv["Variables"] }) => {
 
 opinionRoutes.put("/ratings", requireUser, async (c) => {
 	const body = await parseBody(c, ratingSchema);
+	c.set("touched", [viewer(c).id]);
 	await saveRating(c.env.DB, viewer(c).id, body);
 	return c.json({ ok: true });
 });

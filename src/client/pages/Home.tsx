@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 import { useAuth } from "../auth.tsx";
 import type { HomeSummary, Profile } from "../../shared/api.ts";
+import { ActivityFeed } from "../components/activity.tsx";
 import { ItemRow, formatDateTime, fromNow, itemLabel } from "../components/items.tsx";
 import { Card, Heading, Pill, Spinner } from "../components/ui.tsx";
 import { Poster, ProgressRing, formatHours } from "../components/watch.tsx";
@@ -156,6 +157,16 @@ export function Home() {
 					)}
 				</Card>
 			)}
+
+			<Card>
+				<div className="mb-1 flex items-center justify-between">
+					<h2 className={sectionTitle}>Activity</h2>
+					<Link to="/activity" className="text-sm text-gold hover:underline">
+						See all
+					</Link>
+				</div>
+				<ActivityFeed limit={8} />
+			</Card>
 
 			<Card>
 				<h2 className={`mb-3 ${sectionTitle}`}>The crew</h2>

@@ -169,6 +169,7 @@ togetherRoutes.post("/parties/:id/cancel", requireUser, async (c) => {
 
 togetherRoutes.post("/parties/:id/complete", requireUser, async (c) => {
 	const body = await parseBody(c, completePartySchema);
+	c.set("touched", body.attendees);
 	const d1 = c.env.DB;
 	const members = await loadMembers(d1);
 	const result = await completeParty(

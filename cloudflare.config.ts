@@ -26,6 +26,8 @@ export default defineConfig(({ mode }) => ({
 		triggers: [
 			// Daily: TMDB refresh, upcoming → released, streak badges (filled in over later phases).
 			triggers.scheduled({ schedule: "17 9 * * *" }),
+			// Every 15 minutes: party reminders, closing due polls, Discord posts.
+			triggers.scheduled({ schedule: "*/15 * * * *" }),
 		],
 		observability: {
 			enabled: true,

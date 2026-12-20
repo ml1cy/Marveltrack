@@ -79,6 +79,9 @@ function Tabs({ members, meId }: { members: Array<Member>; meId: number }) {
 						<span className="sr-only">{m.displayName}'s list</span>
 					</NavLink>
 				))}
+			<Link to="/leaderboards" className="ml-auto px-1 text-sm text-gold underline">
+				Leaderboards →
+			</Link>
 		</nav>
 	);
 }

@@ -5,10 +5,11 @@ export function AdminLayout() {
 	const tabs = [
 		{ to: "/admin", label: "Members & invites", end: true },
 		{ to: "/admin/import", label: "Import review", end: false },
+		{ to: "/admin/discord", label: "Discord", end: false },
 	];
 	return (
 		<div>
-			<Heading sub="Invites, roles and the catalog import.">Admin</Heading>
+			<Heading sub="Invites, roles, the catalog import and Discord.">Admin</Heading>
 			<nav
 				className="mb-4 flex gap-1 overflow-x-auto rounded-xl border border-line bg-panel p-1"
 				aria-label="Admin"

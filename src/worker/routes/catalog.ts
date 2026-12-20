@@ -22,6 +22,7 @@ import { requireUser } from "../auth/session.ts";
 import type { AppEnv } from "../env.ts";
 import { parseBody, parseId } from "../lib/http.ts";
 import { loadTitleRatings, ratingSummary } from "../opinions/service.ts";
+import { loadMemberBadges } from "../social/service.ts";
 import { listedForTitle } from "../together/service.ts";
 import {
 	findMember,
@@ -256,6 +257,7 @@ catalogRoutes.get("/titles/:slug", requireUser, async (c) => {
 
 catalogRoutes.post("/watch", requireUser, async (c) => {
 	const body = await parseBody(c, addWatchSchema);
+	c.set("touched", [me(c).id]);
 	const result = await addWatch(
 		c.env.DB,
 		me(c).id,
@@ -273,6 +275,7 @@ catalogRoutes.post("/watch/remove", requireUser, async (c) => {
 
 catalogRoutes.patch("/watch/:id", requireUser, async (c) => {
 	const { watchedOn } = await parseBody(c, updateWatchSchema);
+	c.set("touched", [me(c).id]);
 	await setWatchDate(c.env.DB, me(c).id, parseId(c.req.param("id")), watchedOn);
 	return c.json({ ok: true });
 });
@@ -292,7 +295,7 @@ catalogRoutes.get("/users/:user", requireUser, async (c) => {
 		throw new HTTPException(404, { message: "Member not found" });
 	}
 
-	const [titles, seasons, logs, recent, imported, reviews, counts] = await Promise.all([
+	const [titles, seasons, logs, recent, imported, reviews, counts, badges] = await Promise.all([
 		loadTitles(d1),
 		loadSeasons(d1),
 		loadLogs(d1, viewerId === member.id ? { userId: member.id } : {}),
@@ -332,6 +335,7 @@ catalogRoutes.get("/users/:user", requireUser, async (c) => {
 			)
 			.bind(member.id)
 			.first<{ ratings: number; tiers: number }>(),
+		loadMemberBadges(d1, member.id),
 	]);
 
 	const units = listUnits(titles, seasons, todayUtc());
@@ -357,5 +361,7 @@ catalogRoutes.get("/users/:user", requireUser, async (c) => {
 		})),
 		ratingsCount: counts?.ratings ?? 0,
 		tiersPlaced: counts?.tiers ?? 0,
+		badges: badges.badges,
+		streak: badges.streak,
 	});
 });

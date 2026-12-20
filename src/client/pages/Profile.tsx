@@ -1,9 +1,14 @@
 import { Link, useParams } from "react-router";
 import type { Profile as ProfileData } from "../../shared/api.ts";
+import { BADGES } from "../../shared/badges.ts";
 import { useAuth } from "../auth.tsx";
+import { ActivityFeed } from "../components/activity.tsx";
 import { ReviewText, Stars } from "../components/rating.tsx";
 import { Card, ErrorNote, Pill, Spinner } from "../components/ui.tsx";
 import { Poster, ProgressRing, formatDate, formatHours } from "../components/watch.tsx";
+
+const earnedDate = (ms: number) =>
+	new Date(ms).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 import { useApi } from "../useApi.ts";
 
 export function Profile() {
@@ -113,6 +118,41 @@ export function Profile() {
 				</Link>
 			</Card>
 
+			<Card>
+				<div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+					<h2 className="text-sm font-semibold tracking-wide text-muted uppercase">
+						Badges · {data.badges.length}/{BADGES.length}
+					</h2>
+					<p className="text-sm">
+						<span aria-hidden>🔥</span> {data.streak.current}-week streak
+						{data.streak.longest > data.streak.current && (
+							<span className="text-muted"> · best {data.streak.longest}</span>
+						)}
+					</p>
+				</div>
+				<ul className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+					{BADGES.map((b) => {
+						const earned = data.badges.find((e) => e.key === b.key);
+						return (
+							<li
+								key={b.key}
+								title={b.description}
+								className={`flex flex-col items-center gap-1 rounded-xl p-2 text-center ${earned ? "bg-gold/10 ring-1 ring-gold/40" : "bg-panel-2 opacity-45 grayscale"}`}
+							>
+								<span className="text-3xl" aria-hidden>
+									{b.icon}
+								</span>
+								<span className="text-xs leading-tight font-semibold">{b.name}</span>
+								<span className="text-[10px] leading-tight text-muted">
+									{earned ? earnedDate(earned.earnedAt) : <span className="sr-only">Locked: </span>}
+									{!earned && b.description}
+								</span>
+							</li>
+						);
+					})}
+				</ul>
+			</Card>
+
 			{data.reviews.length > 0 && (
 				<Card>
 					<h2 className="mb-3 text-sm font-semibold tracking-wide text-muted uppercase">Reviews</h2>
@@ -182,6 +222,15 @@ export function Profile() {
 						Plus {data.importedCount} watches carried over from the original list.
 					</p>
 				)}
+			</Card>
+			<Card>
+				<h2 className="mb-1 text-sm font-semibold tracking-wide text-muted uppercase">Activity</h2>
+				<ActivityFeed
+					key={member.id}
+					user={member.username ?? String(member.id)}
+					limit={10}
+					paged
+				/>
 			</Card>
 		</div>
 	);

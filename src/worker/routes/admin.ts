@@ -8,6 +8,7 @@ import type { AppEnv } from "../env.ts";
 import { randomToken, sha256Hex } from "../lib/crypto.ts";
 import { parseBody, parseId } from "../lib/http.ts";
 import { importRoutes } from "./import.ts";
+import { discordRoutes } from "./social.ts";
 
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60_000;
 export const RESET_TTL_MS = 24 * 60 * 60_000;
@@ -83,6 +84,7 @@ async function createLink(
 export const adminRoutes = new Hono<AppEnv>()
 	.use(requireAdmin)
 	.route("/import", importRoutes)
+	.route("/discord", discordRoutes)
 
 	.get("/users", async (c) => {
 		const db = c.env.DB;
