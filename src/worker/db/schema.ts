@@ -110,6 +110,8 @@ export const titles = sqliteTable(
 		// Last TMDB refresh (null = due now) and why it failed, if it did.
 		syncedAt: integer("synced_at", { mode: "timestamp_ms" }),
 		syncError: text("sync_error"),
+		// Top-billed cast from TMDB credits (for quiz questions): [{ name, character }].
+		cast: text("cast", { mode: "json" }).$type<Array<{ name: string; character: string }>>(),
 		createdAt: createdAt(),
 	},
 	(t) => [uniqueIndex("titles_tmdb_idx").on(t.tmdbType, t.tmdbId)],
@@ -374,6 +376,70 @@ export const tmdbMatches = sqliteTable("tmdb_matches", {
 	candidates: text("candidates", { mode: "json" }).$type<Array<TmdbCandidate>>().notNull(),
 	note: text("note"),
 	checkedAt: integer("checked_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+// ---------- Live quiz ----------
+
+export const quizGames = sqliteTable(
+	"quiz_games",
+	{
+		id: integer("id").primaryKey({ autoIncrement: true }),
+		// Short join code; also names the game's Durable Object.
+		code: text("code").notNull().unique(),
+		hostId: integer("host_id").references(() => users.id, { onDelete: "set null" }),
+		mode: text("mode", { enum: ["teams", "ffa"] }).notNull(),
+		rounds: integer("rounds").notNull(),
+		seconds: integer("seconds").notNull(),
+		sources: text("sources", { mode: "json" }).$type<Array<string>>().notNull(),
+		status: text("status", { enum: ["lobby", "playing", "finished", "abandoned"] })
+			.notNull()
+			.default("lobby"),
+		// Keys of the questions asked, so lore and admin questions don't repeat too soon.
+		questionKeys: text("question_keys", { mode: "json" }).$type<Array<string>>(),
+		// Finished games: team scores [team 0, team 1] (teams mode only).
+		teamScores: text("team_scores", { mode: "json" }).$type<Array<number>>(),
+		winningTeam: integer("winning_team"),
+		createdAt: createdAt(),
+		startedAt: integer("started_at", { mode: "timestamp_ms" }),
+		finishedAt: integer("finished_at", { mode: "timestamp_ms" }),
+	},
+	(t) => [index("quiz_games_status_idx").on(t.status, t.finishedAt)],
+);
+
+export const quizPlayers = sqliteTable(
+	"quiz_players",
+	{
+		gameId: integer("game_id")
+			.notNull()
+			.references(() => quizGames.id, { onDelete: "cascade" }),
+		userId: integer("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		// 0 or 1 in teams mode; null in free-for-all.
+		team: integer("team"),
+		score: integer("score").notNull().default(0),
+		correct: integer("correct").notNull().default(0),
+		// 1 = won (ties share a place); set when the game finishes.
+		place: integer("place"),
+		joinedAt: createdAt(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.gameId, t.userId] }),
+		index("quiz_players_user_idx").on(t.userId),
+	],
+);
+
+// Questions written by admins (the lore bank lives in src/worker/quiz/lore.ts).
+export const quizQuestions = sqliteTable("quiz_questions", {
+	id: integer("id").primaryKey({ autoIncrement: true }),
+	prompt: text("prompt").notNull(),
+	// The right answer first, then the wrong ones; shuffled when asked.
+	choices: text("choices", { mode: "json" }).$type<Array<string>>().notNull(),
+	explanation: text("explanation"),
+	active: integer("active", { mode: "boolean" }).notNull().default(true),
+	createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
+	createdAt: createdAt(),
+	updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().default(now),
 });
 
 // ---------- Import of the original group-chat list ----------

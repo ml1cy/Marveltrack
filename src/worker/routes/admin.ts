@@ -9,6 +9,7 @@ import { randomToken, sha256Hex } from "../lib/crypto.ts";
 import { parseBody, parseId } from "../lib/http.ts";
 import { importRoutes } from "./import.ts";
 import { catalogAdminRoutes } from "./catalog-admin.ts";
+import { quizAdminRoutes } from "./quiz.ts";
 import { discordRoutes } from "./social.ts";
 
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60_000;
@@ -87,6 +88,7 @@ export const adminRoutes = new Hono<AppEnv>()
 	.route("/import", importRoutes)
 	.route("/discord", discordRoutes)
 	.route("/catalog", catalogAdminRoutes)
+	.route("/quiz", quizAdminRoutes)
 
 	.get("/users", async (c) => {
 		const db = c.env.DB;

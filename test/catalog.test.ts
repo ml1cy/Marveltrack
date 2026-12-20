@@ -106,6 +106,7 @@ const SEARCH: Record<string, Array<unknown>> = {
 /** Fake TMDB keyed by path; `movies` lets a test change a movie's data. */
 type FakeMovie = Omit<typeof IRON_MAN, "watch/providers"> & {
 	"watch/providers": ReturnType<typeof providers>;
+	credits?: { cast: Array<{ name: string; character: string; order: number }> };
 };
 function fakeFetch(movies: Record<number, FakeMovie> = { 1726: IRON_MAN }) {
 	const calls: Array<string> = [];
@@ -152,6 +153,41 @@ describe("sync rules", () => {
 		expect(p?.free.map((x) => x.name)).toEqual(["Pluto TV"]);
 		expect(p?.rent).toEqual([{ id: 2, name: "Apple TV", logoPath: "/a.jpg" }]);
 		expect(p?.link).toContain("themoviedb.org");
+	});
+
+	it("keeps the top-billed cast with named characters", () => {
+		expect(parseMovie(IRON_MAN).cast).toBeNull();
+		const { cast } = parseMovie({
+			...IRON_MAN,
+			credits: {
+				cast: [
+					{ name: "Gwyneth Paltrow", character: "Pepper Potts", order: 1 },
+					{ name: "Robert Downey Jr.", character: "Tony Stark", order: 0 },
+					{ name: "Nobody", character: "", order: 2 },
+					"junk",
+				],
+			},
+		});
+		expect(cast).toEqual([
+			{ name: "Robert Downey Jr.", character: "Tony Stark" },
+			{ name: "Gwyneth Paltrow", character: "Pepper Potts" },
+		]);
+		const tv = parseTv({
+			...DAREDEVIL,
+			aggregate_credits: {
+				cast: [
+					{
+						name: "Charlie Cox",
+						order: 0,
+						roles: [
+							{ character: "Jack Murdock (young)", episode_count: 1 },
+							{ character: "Matt Murdock / Daredevil", episode_count: 39 },
+						],
+					},
+				],
+			},
+		});
+		expect(tv.cast).toEqual([{ name: "Charlie Cox", character: "Matt Murdock / Daredevil" }]);
 	});
 
 	it("treats blanks as missing and no US entry as no providers", () => {
@@ -232,7 +268,7 @@ describe("syncing a title", () => {
 		await link(fx.ironMan, "movie", 1726);
 		const { fetcher, calls } = fakeFetch();
 		await sync(fx.ironMan, fetcher);
-		expect(calls).toEqual(["/movie/1726?watch/providers"]);
+		expect(calls).toEqual(["/movie/1726?watch/providers,credits"]);
 
 		const row = await env.DB.prepare(
 			"SELECT release_date, poster_path, overview, synced_at, name FROM titles WHERE id = ?1",
@@ -255,6 +291,21 @@ describe("syncing a title", () => {
 		expect(dd.body.providers).toBeNull();
 	});
 
+	it("stores cast for quiz questions and never blanks it", async () => {
+		await link(fx.ironMan, "movie", 1726);
+		const credits = { cast: [{ name: "Robert Downey Jr.", character: "Tony Stark", order: 0 }] };
+		await sync(fx.ironMan, fakeFetch({ 1726: { ...IRON_MAN, credits } }).fetcher);
+		const stored = () =>
+			env.DB.prepare(`SELECT "cast" FROM titles WHERE id = ?1`)
+				.bind(fx.ironMan)
+				.first<{ cast: string }>();
+		expect(JSON.parse((await stored())?.cast ?? "null")).toEqual([
+			{ name: "Robert Downey Jr.", character: "Tony Stark" },
+		]);
+		await sync(fx.ironMan, fakeFetch({ 1726: { ...IRON_MAN, credits: { cast: [] } } }).fetcher);
+		expect(JSON.parse((await stored())?.cast ?? "null")).toHaveLength(1);
+	});
+
 	it("adds new seasons and episodes to a show without touching existing ones or their watches", async () => {
 		await link(fx.daredevil, "tv", 61_889);
 		await call("POST", "/api/watch", {
@@ -264,7 +315,10 @@ describe("syncing a title", () => {
 		const { fetcher, calls } = fakeFetch();
 		await sync(fx.daredevil, fetcher);
 		// One request for details + providers, one for all seasons.
-		expect(calls).toEqual(["/tv/61889?watch/providers", "/tv/61889?season/1,season/2,season/3"]);
+		expect(calls).toEqual([
+			"/tv/61889?watch/providers,aggregate_credits",
+			"/tv/61889?season/1,season/2,season/3",
+		]);
 
 		const seasons = await env.DB.prepare(
 			"SELECT id, number, episode_count AS count FROM seasons WHERE title_id = ?1 ORDER BY number",

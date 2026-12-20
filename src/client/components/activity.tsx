@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import type { ActivityEvent, ActivityPage, Member, TierItem } from "../../shared/api.ts";
 import { badgeByKey } from "../../shared/badges.ts";
+import type { QuizActivity } from "../../shared/quiz.ts";
+import { modeLabel } from "../../shared/quiz.ts";
 import { api } from "../api.ts";
 import { fromNow, itemLabel } from "./items.tsx";
 import { Stars } from "./rating.tsx";
@@ -24,6 +26,64 @@ function Who({ member }: { member: Member | undefined }) {
 		<Link to={profilePath(member)} className="font-semibold hover:text-gold">
 			{member.displayName}
 		</Link>
+	);
+}
+
+const emojisOf = (ids: Array<number>, members: Array<Member>) =>
+	ids.map((id) => members.find((m) => m.id === id)?.emoji ?? "").join("");
+
+function QuizSentence({ quiz, members }: { quiz: QuizActivity; members: Array<Member> }) {
+	const team = (t: number) =>
+		quiz.players
+			.filter((p) => p.team === t)
+			.sort((a, b) => b.score - a.score)
+			.map((p) => p.userId);
+	const label = modeLabel(quiz.mode, [team(0).length, team(1).length]);
+	const game = (
+		<Link to="/quiz" className="text-gold hover:underline">
+			{label === "Free-for-all" ? "free-for-all quiz" : `${label} quiz`}
+		</Link>
+	);
+	if (quiz.mode === "teams" && quiz.teamScores) {
+		const [red = 0, blue = 0] = quiz.teamScores;
+		if (quiz.winningTeam === null) {
+			return (
+				<>
+					<span aria-hidden>{emojisOf(team(0), members)}</span> and{" "}
+					<span aria-hidden>{emojisOf(team(1), members)}</span> tied a {game} at{" "}
+					{red.toLocaleString()}
+				</>
+			);
+		}
+		const w = quiz.winningTeam;
+		const names = team(w)
+			.map((id) => members.find((m) => m.id === id)?.displayName ?? "Someone")
+			.join(" & ");
+		const [win, lose] = w === 0 ? [red, blue] : [blue, red];
+		return (
+			<>
+				<span className="font-semibold">{names}</span> won a {game}{" "}
+				<span className="text-muted tabular-nums">
+					{win.toLocaleString()}–{lose.toLocaleString()}
+				</span>
+			</>
+		);
+	}
+	const winners = quiz.winners.map((id) => members.find((m) => m.id === id));
+	const top = [...quiz.players].sort((a, b) => b.score - a.score)[0];
+	return winners.length > 0 ? (
+		<>
+			{winners.map((m, i) => (
+				<span key={m?.id ?? i}>
+					{i > 0 && " & "}
+					<Who member={m} />
+				</span>
+			))}{" "}
+			won a {game}
+			{top && <span className="text-muted tabular-nums"> with {top.score.toLocaleString()}</span>}
+		</>
+	) : (
+		<>Nobody scored in a {game}</>
 	);
 }
 
@@ -118,6 +178,9 @@ function Sentence({ event, members }: { event: ActivityEvent; members: Array<Mem
 		case "released": {
 			return <>{item} is out now 🎬</>;
 		}
+		case "quiz_finished": {
+			return event.quiz ? <QuizSentence quiz={event.quiz} members={members} /> : <>A quiz ended</>;
+		}
 		default: {
 			return null;
 		}
@@ -135,7 +198,12 @@ function EventRow({
 }) {
 	const actor = members.find((m) => m.id === event.userId);
 	const poster = event.item ?? event.winner;
-	const badge = event.type === "badge" && event.badgeKey ? badgeByKey(event.badgeKey) : undefined;
+	const badge =
+		event.type === "badge" && event.badgeKey
+			? badgeByKey(event.badgeKey)
+			: event.type === "quiz_finished"
+				? { icon: "🧠" }
+				: undefined;
 	return (
 		<li className="flex items-start gap-3 py-2">
 			<span className="grid size-9 shrink-0 place-items-center rounded-full bg-panel-2 text-xl">

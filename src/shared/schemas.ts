@@ -10,6 +10,7 @@ import {
 	RSVP_CHOICES,
 	TIERS,
 } from "./api.ts";
+import { QUIZ_MODES, QUIZ_ROUNDS, QUIZ_SECONDS, QUIZ_SOURCES } from "./quiz.ts";
 
 export const usernameSchema = z
 	.string()
@@ -207,4 +208,55 @@ export const addTitleSchema = z.object({
 export const syncRequestSchema = z.object({
 	// Mark every linked title as due first ("Refresh everything").
 	force: z.boolean().optional(),
+});
+
+// ---------- Live quiz ----------
+
+const oneOf = (values: ReadonlyArray<number>) =>
+	z
+		.number()
+		.int()
+		.refine((v) => values.includes(v), `One of ${values.join(", ")}`);
+
+export const newQuizSchema = z.object({
+	mode: z.enum(QUIZ_MODES),
+	rounds: oneOf(QUIZ_ROUNDS),
+	seconds: oneOf(QUIZ_SECONDS),
+	sources: z
+		.array(z.enum(QUIZ_SOURCES))
+		.min(1, "Pick at least one kind of question")
+		.transform((list) => [...new Set(list)]),
+});
+
+/** Messages a player sends over the game's WebSocket. */
+export const quizClientMessageSchema = z.discriminatedUnion("type", [
+	z.object({ type: z.literal("team"), team: z.union([z.literal(0), z.literal(1)]) }),
+	z.object({ type: z.literal("shuffle") }),
+	z.object({ type: z.literal("start") }),
+	z.object({
+		type: z.literal("answer"),
+		index: z.number().int().min(0),
+		choice: z.number().int().min(0).max(3),
+	}),
+	z.object({ type: z.literal("rematch") }),
+]);
+
+export const quizQuestionSchema = z.object({
+	prompt: z.string().trim().min(5).max(300),
+	// The right answer first, then 1–3 wrong ones.
+	choices: z
+		.array(z.string().trim().min(1).max(120))
+		.min(2)
+		.max(4)
+		.refine(
+			(c) => new Set(c.map((x) => x.toLowerCase())).size === c.length,
+			"Answers must all be different",
+		),
+	explanation: z
+		.string()
+		.trim()
+		.max(300)
+		.nullable()
+		.transform((v) => v || null),
+	active: z.boolean(),
 });

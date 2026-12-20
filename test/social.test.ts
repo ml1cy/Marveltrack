@@ -62,6 +62,8 @@ describe("badge rules", () => {
 		partiesAttended: 0,
 		reviews: 0,
 		longestStreak: 0,
+		quizWins: 0,
+		quizPerfect: false,
 		...over,
 	});
 
@@ -108,6 +110,15 @@ describe("badge rules", () => {
 			"streak_12",
 			"streak_4",
 		]);
+	});
+
+	it("covers quiz wins and perfect games", () => {
+		expect(earnedBadges(facts({ quizWins: 0 })).has("quiz_win")).toBe(false);
+		const nine = earnedBadges(facts({ quizWins: 9 }));
+		expect(nine.has("quiz_win")).toBe(true);
+		expect(nine.has("quiz_master")).toBe(false);
+		expect(earnedBadges(facts({ quizWins: 10 })).has("quiz_master")).toBe(true);
+		expect(earnedBadges(facts({ quizPerfect: true })).has("quiz_perfect")).toBe(true);
 	});
 });
 
@@ -178,6 +189,7 @@ describe("discord formatting", () => {
 		partyId: null,
 		scheduledAt: null,
 		attendees: [],
+		quiz: null,
 		...over,
 	});
 
@@ -203,6 +215,54 @@ describe("discord formatting", () => {
 				ctx,
 			),
 		).toBe("🗳️ Poll closed: **Next?** → [Iron Man](https://tracker.example/t/iron-man) wins");
+	});
+
+	it("describes quiz results", () => {
+		const m = (id: number, emoji: string): [number, Member] => [
+			id,
+			{
+				id,
+				username: null,
+				displayName: `M${id}`,
+				emoji,
+				avatarUrl: null,
+				role: "member",
+				claimed: false,
+			},
+		];
+		const quizCtx = {
+			members: new Map([...members, m(2, "🏈"), m(3, "🌲"), m(4, "🐊")]),
+			siteUrl: "",
+		};
+		const quiz = (over: Partial<NonNullable<ActivityEvent["quiz"]>>) =>
+			event({
+				type: "quiz_finished",
+				item: null,
+				quiz: {
+					gameId: 1,
+					mode: "teams",
+					teamScores: [4200, 3100],
+					winningTeam: 0,
+					winners: [1, 2],
+					players: [
+						{ userId: 3, team: 1, score: 2000 },
+						{ userId: 1, team: 0, score: 3000 },
+						{ userId: 2, team: 0, score: 1200 },
+						{ userId: 4, team: 1, score: 1100 },
+					],
+					...over,
+				},
+			});
+		expect(describeEvent(quiz({}), quizCtx)).toBe("🧠 Quiz (2v2): 🥬🏈 beat 🌲🐊 4,200–3,100");
+		expect(
+			describeEvent(quiz({ teamScores: [3100, 3100], winningTeam: null, winners: [] }), quizCtx),
+		).toBe("🧠 Quiz (2v2): 🥬🏈 and 🌲🐊 tied at 3,100");
+		expect(
+			describeEvent(
+				quiz({ mode: "ffa", teamScores: null, winningTeam: null, winners: [1] }),
+				quizCtx,
+			),
+		).toBe("🧠 Quiz (free-for-all): 🥬 **Lucas** won · 🥬 3,000 · 🌲 2,000 · 🏈 1,200 · 🐊 1,100");
 	});
 
 	it("escapes user text", () => {

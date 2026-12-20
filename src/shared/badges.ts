@@ -95,6 +95,14 @@ export const BADGES: ReadonlyArray<BadgeDef> = [
 		description: "A dated watch every week for a whole year",
 		icon: "☄️",
 	},
+	{ key: "quiz_win", name: "Worthy", description: "Won a live quiz", icon: "🔨" },
+	{ key: "quiz_master", name: "Quizmaster", description: "Won 10 live quizzes", icon: "🧠" },
+	{
+		key: "quiz_perfect",
+		name: "Perfect Recall",
+		description: "Got every question right in a quiz of 5 or more",
+		icon: "🎯",
+	},
 ];
 
 export const badgeByKey = (key: string) => BADGES.find((b) => b.key === key);

@@ -15,7 +15,7 @@ import {
 	parseTv,
 	readStoredProviders,
 } from "./rules.ts";
-import type { FetchedEpisode, FetchedSeason } from "./rules.ts";
+import type { CastCredit, FetchedEpisode, FetchedSeason } from "./rules.ts";
 
 // Titles per admin request and per cron run. Workers Free allows 50 subrequests per invocation.
 export const SYNC_BATCH = 4;
@@ -111,13 +111,15 @@ export async function syncTitle(
 	const statements: Array<D1PreparedStatement> = [];
 	let fetched;
 	let providers: Providers | null;
+	let cast: Array<CastCredit> | null;
 
 	if (t.tmdbType === "movie") {
-		({ fields: fetched, providers } = parseMovie(await tmdb.movieWithProviders(t.tmdbId)));
+		({ fields: fetched, providers, cast } = parseMovie(await tmdb.movieWithProviders(t.tmdbId)));
 	} else {
 		const tv = parseTv(await tmdb.tvWithProviders(t.tmdbId));
 		fetched = tv.fields;
 		providers = tv.providers;
+		cast = tv.cast;
 		const numbers = tv.seasons.map((s) => s.number);
 		const episodes = new Map<number, Array<FetchedEpisode>>();
 		for (const part of chunk(numbers, MAX_APPEND)) {
@@ -157,7 +159,7 @@ export async function syncTitle(
 		d1
 			.prepare(
 				`UPDATE titles SET release_date = ?2, runtime_min = ?3, poster_path = ?4, overview = ?5,
-					status = ?6, synced_at = ?7, sync_error = NULL WHERE id = ?1`,
+					status = ?6, synced_at = ?7, sync_error = NULL, "cast" = COALESCE(?8, "cast") WHERE id = ?1`,
 			)
 			.bind(
 				t.id,
@@ -167,6 +169,8 @@ export async function syncTitle(
 				next.overview,
 				next.status,
 				now,
+				// An empty credit list keeps what's stored, like every other field.
+				cast && cast.length > 0 ? JSON.stringify(cast) : null,
 			),
 	);
 	if (providers) {

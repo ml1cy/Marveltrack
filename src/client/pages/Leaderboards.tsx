@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Link, useSearchParams } from "react-router";
 import type { Franchise, Leaderboards, Member, Period, RatedItem } from "../../shared/api.ts";
 import { FRANCHISES, isFranchise, isPeriod } from "../../shared/api.ts";
@@ -9,7 +10,7 @@ import { Card, ErrorNote, Heading, Spinner, fieldClass } from "../components/ui.
 import { Poster, Segmented, formatHours, profilePath } from "../components/watch.tsx";
 import { useApi } from "../useApi.ts";
 
-const TABS = ["watched", "hours", "badges", "ratings"] as const;
+const TABS = ["watched", "hours", "badges", "ratings", "quiz"] as const;
 type Tab = (typeof TABS)[number];
 const isTab = (v: unknown): v is Tab => TABS.some((t) => t === v);
 const TAB_LABEL: Record<Tab, string> = {
@@ -17,6 +18,7 @@ const TAB_LABEL: Record<Tab, string> = {
 	hours: "Hours",
 	badges: "Badges",
 	ratings: "Ratings",
+	quiz: "Quiz",
 };
 const PERIOD_LABEL: Record<Period, string> = {
 	all: "All time",
@@ -189,6 +191,38 @@ function BadgesBoard({ data, meId }: { data: Leaderboards; meId: number | undefi
 	);
 }
 
+function QuizBoard({ data, meId }: { data: Leaderboards; meId: number | undefined }) {
+	const rows = withMembers(data.quiz, data.members);
+	if (rows.every((r) => r.games === 0)) {
+		return (
+			<Empty>
+				No quiz games {data.period === "all" ? "yet" : "in this period"}.{" "}
+				<Link to="/quiz" className="text-gold underline">
+					Start one →
+				</Link>
+			</Empty>
+		);
+	}
+	const place = ranks(rows.map((r) => `${r.wins}:${r.winRate ?? -1}:${r.points}`));
+	return (
+		<ol className="space-y-2">
+			{rows.map((r, i) => (
+				<Row
+					key={r.userId}
+					rank={r.games > 0 ? (place[i] ?? i + 1) : null}
+					member={r.member}
+					isMe={r.userId === meId}
+					value={<span aria-label={plural(r.wins, "win")}>{r.wins}</span>}
+				>
+					{r.games === 0
+						? "Hasn't played yet"
+						: `${plural(r.games, "game")} · ${r.winRate ?? 0}% won · best ${r.best.toLocaleString()} · ${r.accuracy ?? 0}% right`}
+				</Row>
+			))}
+		</ol>
+	);
+}
+
 function RatedList({
 	title,
 	items,
@@ -269,6 +303,13 @@ export function LeaderboardsPage() {
 	const period: Period = isPeriod(periodParam) ? periodParam : "all";
 	const franchiseParam = params.get("franchise");
 	const franchise: Franchise | null = isFranchise(franchiseParam) ? franchiseParam : null;
+	const tabsRef = useRef<HTMLElement>(null);
+	// On phones the tab row scrolls sideways: keep the open tab in view.
+	useEffect(() => {
+		tabsRef.current
+			?.querySelector('[aria-current="page"]')
+			?.scrollIntoView({ block: "nearest", inline: "nearest" });
+	}, [tab]);
 
 	const query = new URLSearchParams({ period });
 	if (franchise) {
@@ -288,7 +329,7 @@ export function LeaderboardsPage() {
 		setParams(next, { replace: true });
 	}
 
-	const showFilters = tab === "watched" || tab === "hours";
+	const showFilters = tab === "watched" || tab === "hours" || tab === "quiz";
 
 	return (
 		<div className="space-y-4">
@@ -306,6 +347,7 @@ export function LeaderboardsPage() {
 			</Heading>
 
 			<nav
+				ref={tabsRef}
 				aria-label="Leaderboards"
 				className="flex gap-1 overflow-x-auto rounded-xl border border-line bg-panel p-1"
 			>
@@ -333,24 +375,26 @@ export function LeaderboardsPage() {
 						}))}
 						onChange={(p) => update({ period: p === "all" ? null : p })}
 					/>
-					<label className="flex items-center gap-2 text-sm text-muted">
-						<span className="sr-only">Franchise</span>
-						<select
-							className={fieldClass}
-							value={franchise ?? ""}
-							onChange={(e) => update({ franchise: e.target.value || null })}
-						>
-							<option value="">All franchises</option>
-							{FRANCHISES.map((f) => (
-								<option key={f} value={f}>
-									{f}
-								</option>
-							))}
-						</select>
-					</label>
+					{tab !== "quiz" && (
+						<label className="flex items-center gap-2 text-sm text-muted">
+							<span className="sr-only">Franchise</span>
+							<select
+								className={fieldClass}
+								value={franchise ?? ""}
+								onChange={(e) => update({ franchise: e.target.value || null })}
+							>
+								<option value="">All franchises</option>
+								{FRANCHISES.map((f) => (
+									<option key={f} value={f}>
+										{f}
+									</option>
+								))}
+							</select>
+						</label>
+					)}
 				</div>
 			)}
-			{showFilters && period !== "all" && (
+			{showFilters && tab !== "quiz" && period !== "all" && (
 				<p className="text-xs text-muted">Only watches with a date count toward time filters.</p>
 			)}
 
@@ -362,6 +406,7 @@ export function LeaderboardsPage() {
 					{tab === "hours" && <HoursBoard data={data} meId={me?.id} />}
 					{tab === "badges" && <BadgesBoard data={data} meId={me?.id} />}
 					{tab === "ratings" && <RatingsBoard data={data} />}
+					{tab === "quiz" && <QuizBoard data={data} meId={me?.id} />}
 				</>
 			)}
 		</div>

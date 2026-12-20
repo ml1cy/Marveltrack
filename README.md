@@ -2,14 +2,14 @@
 
 A private web app where a group of friends track which Marvel movies, shows, One-Shots and specials they've watched, rate them, rank them, and plan group watches. See [CLAUDE.md](CLAUDE.md) for the full product spec and build plan.
 
-**Status:** Phases 1–6 are done: invite links with username + password accounts, admin members & invites, import of the original list with a TMDB review screen, the catalog (grid + who's-seen-it matrix, release/timeline order, filters), title pages with watch logging, rewatches, dates and per-episode checklists, profiles with % complete and hours, half-star ratings and reviews with spoiler blur, personal and group tier lists (drag-and-drop or tap to place), a shared group queue and personal watchlists, polls, watch parties with RSVPs that log a watch for everyone who came, leaderboards (most watched, hours, badges, ratings; all time / this year / this month), emoji badges and weekly streaks, an activity feed, Discord posts via webhook with per-event toggles and party reminders, a TMDB-backed catalog that refreshes itself (posters, runtimes, new seasons and episodes, upcoming → released) with where-to-stream info, an admin catalog editor, and an installable phone app (PWA).
+**Status:** Phases 1–6 are done: invite links with username + password accounts, admin members & invites, import of the original list with a TMDB review screen, the catalog (grid + who's-seen-it matrix, release/timeline order, filters), title pages with watch logging, rewatches, dates and per-episode checklists, profiles with % complete and hours, half-star ratings and reviews with spoiler blur, personal and group tier lists (drag-and-drop or tap to place), a shared group queue and personal watchlists, polls, watch parties with RSVPs that log a watch for everyone who came, leaderboards (most watched, hours, badges, ratings; all time / this year / this month), emoji badges and weekly streaks, an activity feed, Discord posts via webhook with per-event toggles and party reminders, a TMDB-backed catalog that refreshes itself (posters, runtimes, new seasons and episodes, upcoming → released) with where-to-stream info, an admin catalog editor, an installable phone app (PWA), and live multiplayer trivia (1v1, 2v2… or free-for-all) with its own leaderboard, badges and Discord posts.
 
 ## Stack
 
 Cloudflare Workers (one Worker serves the API and the SPA) · Hono · D1 + Drizzle · React + React Router + Tailwind (Vite) · the `cf` CLI with a typed `cloudflare.config.ts`.
 
 ```
-src/worker/   API (Hono), auth, D1 schema, import pipeline, cron handler
+src/worker/   API (Hono), auth, D1 schema, import pipeline, cron handler, quiz Durable Object
 src/client/   React SPA
 src/shared/   response types + constants (api.ts) and zod request schemas (schemas.ts)
 migrations/   SQL migrations (drizzle-kit) + member seed
@@ -35,6 +35,12 @@ In Discord, open the channel's settings → Integrations → Webhooks → New We
 4. Press **Sync now** to fetch everything once. After that the cron refreshes a few titles every 15 minutes, so each linked title is refreshed about once a day: posters, dates, runtimes, new seasons and episodes, and US streaming providers. Upcoming titles flip to released on their release date (and post to the feed and Discord).
 
 Admin → Catalog is also where you add a new title (search TMDB, pick franchise and kind) or edit names, franchise, status, dates and release/timeline order.
+
+## Quiz
+
+Open **Quiz**, pick a mode (Teams or Free-for-all), how many questions, how long to answer and what the questions are about, then **Create game** and share the 5-letter code (or everyone just taps **Join** on the Quiz page). Teams must be even to start: 1v1, 2v2, up to 5v5. Questions come from the catalog and TMDB cast lists, the crew's own watches and ratings, a bank of Marvel lore, and questions admins write in **Admin → Quiz**. Faster right answers score more. Results go to the feed, the Quiz leaderboard tab and Discord.
+
+Cast questions ("Who plays …?") need cast lists, which arrive with each title's next TMDB refresh (or press **Refresh everything** in Admin → Catalog).
 
 ## Installing on a phone
 

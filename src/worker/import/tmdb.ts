@@ -126,19 +126,19 @@ export class Tmdb {
 		return this.get<TmdbSeason>(`/tv/${tvId}/season/${n}`, { language: "en-US" });
 	}
 
-	/** Movie details with watch providers, in one request. Parse the result with sync.ts. */
+	/** Movie details with watch providers and cast, in one request. Parse the result with sync.ts. */
 	movieWithProviders(id: number) {
 		return this.get<unknown>(`/movie/${id}`, {
 			language: "en-US",
-			append_to_response: "watch/providers",
+			append_to_response: "watch/providers,credits",
 		});
 	}
 
-	/** Show details with watch providers, in one request. */
+	/** Show details with watch providers and cast (across all seasons), in one request. */
 	tvWithProviders(id: number) {
 		return this.get<unknown>(`/tv/${id}`, {
 			language: "en-US",
-			append_to_response: "watch/providers",
+			append_to_response: "watch/providers,aggregate_credits",
 		});
 	}
 

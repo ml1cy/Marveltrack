@@ -9,6 +9,7 @@ import type {
 	Leaderboards,
 	Member,
 	Period,
+	QuizRow,
 	RatedItem,
 	Streak,
 	TierItem,
@@ -21,9 +22,13 @@ import type { Catalog } from "../opinions/service.ts";
 import { loadLogs, loadMembers, todayUtc } from "../watch/load.ts";
 import { computeStats, emptyLogs, listUnits, watchedUnitKeys } from "../watch/stats.ts";
 import type { BadgeFacts } from "./rules.ts";
-import { MIN_RATINGS, earnedBadges, periodRange, rankRatings, streaks } from "./rules.ts";
+import { MIN_RATINGS, earnedBadges, periodMs, periodRange, rankRatings, streaks } from "./rules.ts";
 
 // ---------- Facts ----------
+
+// SQL: whether quiz player p won finished game g (the winning team, or a top scorer who scored).
+const QUIZ_WON = `((g.mode = 'teams' AND g.winning_team IS NOT NULL AND p.team = g.winning_team)
+	OR (g.mode = 'ffa' AND p.place = 1 AND p.score > 0))`;
 
 type Facts = { facts: Map<number, BadgeFacts>; streaks: Map<number, Streak> };
 
@@ -37,7 +42,7 @@ async function loadFacts(
 	catalog: Catalog,
 	today = todayUtc(),
 ): Promise<Facts> {
-	const [logs, rows, dayOne, parties, reviews, dated] = await Promise.all([
+	const [logs, rows, dayOne, parties, reviews, dated, quiz] = await Promise.all([
 		loadLogs(d1),
 		d1
 			.prepare(
@@ -74,7 +79,16 @@ async function loadFacts(
 				WHERE watched_on IS NOT NULL`,
 			)
 			.all<{ userId: number; watchedOn: string }>(),
+		d1
+			.prepare(
+				`SELECT p.user_id AS userId, SUM(CASE WHEN ${QUIZ_WON} THEN 1 ELSE 0 END) AS wins,
+					MAX(CASE WHEN g.rounds >= 5 AND p.correct >= g.rounds THEN 1 ELSE 0 END) AS perfect
+				FROM quiz_players p JOIN quiz_games g ON g.id = p.game_id
+				WHERE g.status = 'finished' GROUP BY p.user_id`,
+			)
+			.all<{ userId: number; wins: number; perfect: number }>(),
 	]);
+	const quizByUser = new Map(quiz.results.map((r) => [r.userId, r]));
 
 	const units = listUnits(catalog.titles, catalog.seasons, today);
 	const titleMap = new Map(catalog.titles.map((t) => [t.id, t]));
@@ -114,6 +128,8 @@ async function loadFacts(
 			partiesAttended: partyCounts.get(m.id) ?? 0,
 			reviews: reviewCounts.get(m.id) ?? 0,
 			longestStreak: streak.longest,
+			quizWins: quizByUser.get(m.id)?.wins ?? 0,
+			quizPerfect: quizByUser.get(m.id)?.perfect === 1,
 		});
 	}
 	return { facts, streaks: streakMap };
@@ -307,7 +323,8 @@ export async function loadLeaderboards(
 	opts: { period: Period; franchise: Franchise | null },
 	today = todayUtc(),
 ): Promise<Leaderboards> {
-	const [members, catalog, logs, awards, ratings] = await Promise.all([
+	const quizRange = periodMs(opts.period, today);
+	const [members, catalog, logs, awards, ratings, quizRows] = await Promise.all([
 		loadMembers(d1),
 		loadCatalogRecords(d1),
 		loadLogs(d1),
@@ -315,6 +332,24 @@ export async function loadLeaderboards(
 		d1
 			.prepare("SELECT target_type AS targetType, target_id AS targetId, stars FROM ratings")
 			.all<{ targetType: "title" | "season"; targetId: number; stars: number }>(),
+		d1
+			.prepare(
+				`SELECT p.user_id AS userId, COUNT(*) AS games, SUM(CASE WHEN ${QUIZ_WON} THEN 1 ELSE 0 END) AS wins,
+					SUM(p.score) AS points, MAX(p.score) AS best, SUM(p.correct) AS correct, SUM(g.rounds) AS asked
+				FROM quiz_players p JOIN quiz_games g ON g.id = p.game_id
+				WHERE g.status = 'finished' AND g.finished_at >= ?1 AND g.finished_at < ?2
+				GROUP BY p.user_id`,
+			)
+			.bind(quizRange?.from ?? 0, quizRange?.to ?? Number.MAX_SAFE_INTEGER)
+			.all<{
+				userId: number;
+				games: number;
+				wins: number;
+				points: number;
+				best: number;
+				correct: number;
+				asked: number;
+			}>(),
 	]);
 	const { streaks: streakMap } = await loadFacts(d1, members, catalog, today);
 	const range = periodRange(opts.period, today);
@@ -428,7 +463,46 @@ export async function loadLeaderboards(
 			divisive: withItem(ranked.divisive),
 		},
 		minRatings: MIN_RATINGS,
+		quiz: quizBoard(members, quizRows.results),
 	};
+}
+
+const pct = (part: number, whole: number) =>
+	whole > 0 ? Math.round((part / whole) * 1000) / 10 : null;
+
+function quizBoard(
+	members: Array<Member>,
+	rows: Array<{
+		userId: number;
+		games: number;
+		wins: number;
+		points: number;
+		best: number;
+		correct: number;
+		asked: number;
+	}>,
+): Array<QuizRow> {
+	const byUser = new Map(rows.map((r) => [r.userId, r]));
+	return members
+		.map((m) => {
+			const r = byUser.get(m.id);
+			return {
+				userId: m.id,
+				games: r?.games ?? 0,
+				wins: r?.wins ?? 0,
+				winRate: r ? pct(r.wins, r.games) : null,
+				points: r?.points ?? 0,
+				best: r?.best ?? 0,
+				accuracy: r ? pct(r.correct, r.asked) : null,
+			};
+		})
+		.sort(
+			byDesc(
+				(r) => r.wins,
+				(r) => r.winRate ?? -1,
+				(r) => r.points,
+			),
+		);
 }
 
 // ---------- Activity feed ----------
@@ -444,6 +518,19 @@ const payloadSchema = z
 		partyId: z.number().optional(),
 		scheduledAt: z.number().optional(),
 		attendees: z.array(z.number()).optional(),
+		quiz: z
+			.object({
+				gameId: z.number(),
+				mode: z.enum(["teams", "ffa"]),
+				teamScores: z.array(z.number()).nullable(),
+				winningTeam: z.number().nullable(),
+				winners: z.array(z.number()),
+				players: z.array(
+					z.object({ userId: z.number(), team: z.number().nullable(), score: z.number() }),
+				),
+			})
+			.optional()
+			.catch(undefined),
 	})
 	.catch({});
 
@@ -561,6 +648,7 @@ export async function loadActivity(
 				partyId: payload.partyId ?? null,
 				scheduledAt: payload.scheduledAt ?? null,
 				attendees: payload.attendees ?? [],
+				quiz: payload.quiz ?? null,
 			},
 		];
 	});

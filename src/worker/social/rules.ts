@@ -2,6 +2,7 @@
 
 export const PARTY_ANIMAL_PARTIES = 5;
 export const CRITIC_REVIEWS = 25;
+export const QUIZ_MASTER_WINS = 10;
 export const STREAK_BADGES: ReadonlyArray<[key: string, weeks: number]> = [
 	["streak_4", 4],
 	["streak_12", 12],
@@ -67,6 +68,9 @@ export type BadgeFacts = {
 	partiesAttended: number;
 	reviews: number;
 	longestStreak: number;
+	quizWins: number;
+	// Every answer right in a finished game of 5+ questions.
+	quizPerfect: boolean;
 };
 
 const allWatched = (keys: Array<string>, watched: Set<string>) =>
@@ -104,12 +108,34 @@ export function earnedBadges(f: BadgeFacts): Set<string> {
 			earned.add(key);
 		}
 	}
+	if (f.quizWins >= 1) {
+		earned.add("quiz_win");
+	}
+	if (f.quizWins >= QUIZ_MASTER_WINS) {
+		earned.add("quiz_master");
+	}
+	if (f.quizPerfect) {
+		earned.add("quiz_perfect");
+	}
 	return earned;
 }
 
 // ---------- Leaderboards ----------
 
 export type Period = "all" | "year" | "month";
+
+/** [start, end) in UTC ms for a period, by the UTC calendar. Null for all time. */
+export function periodMs(period: Period, today: string): { from: number; to: number } | null {
+	const y = Number(today.slice(0, 4));
+	const m = Number(today.slice(5, 7));
+	if (period === "year") {
+		return { from: Date.UTC(y, 0, 1), to: Date.UTC(y + 1, 0, 1) };
+	}
+	if (period === "month") {
+		return { from: Date.UTC(y, m - 1, 1), to: Date.UTC(y, m, 1) };
+	}
+	return null;
+}
 
 /** Inclusive date range for a period, by the UTC calendar. Null for all time. */
 export function periodRange(period: Period, today: string): { from: string; to: string } | null {

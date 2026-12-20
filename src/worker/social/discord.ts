@@ -9,6 +9,8 @@ import type {
 } from "../../shared/api.ts";
 import { DISCORD_EVENTS, DISCORD_WEBHOOK_PATTERN } from "../../shared/api.ts";
 import { badgeByKey } from "../../shared/badges.ts";
+import type { QuizActivity } from "../../shared/quiz.ts";
+import { modeLabel } from "../../shared/quiz.ts";
 import { itemIndex, loadCatalogRecords, targetKey } from "../opinions/service.ts";
 import { loadMembers } from "../watch/load.ts";
 import { loadActivity } from "./service.ts";
@@ -37,6 +39,7 @@ const COLORS: Record<DiscordEvent, number> = {
 	poll_opened: 0xf9_73_16,
 	poll_closed: 0xf9_73_16,
 	released: 0xe2_36_36,
+	quiz_finished: 0x14_b8_a6,
 };
 
 const isDiscordEvent = (v: unknown): v is DiscordEvent => DISCORD_EVENTS.some((e) => e === v);
@@ -176,9 +179,37 @@ export function describeEvent(e: ActivityEvent, ctx: FormatContext): string {
 			return `🗳️ Poll closed${e.question ? `: **${escapeMarkdown(e.question)}**` : ""}${e.winner ? ` → ${link(ctx, e.winner)} wins` : " with no votes"}`;
 		case "released":
 			return `🎬 ${link(ctx, e.item)} is out now`;
+		case "quiz_finished":
+			return e.quiz ? describeQuiz(e.quiz, ctx) : "🧠 A quiz ended";
 		default:
 			return `${by} did something`;
 	}
+}
+
+const points = (n: number) => n.toLocaleString("en-US");
+
+/** "🧠 Quiz (2v2): 🥷🏿🥬 beat 🌲🐊 4,200–3,100" and friends. */
+export function describeQuiz(q: QuizActivity, ctx: FormatContext): string {
+	const players = q.players.toSorted((a, b) => b.score - a.score);
+	const team = (t: number) => players.filter((p) => p.team === t).map((p) => p.userId);
+	const label = modeLabel(q.mode, [team(0).length, team(1).length]);
+	const play = ctx.siteUrl ? ` ([play](${ctx.siteUrl}/quiz))` : "";
+	if (q.mode === "teams" && q.teamScores) {
+		const [red = 0, blue = 0] = q.teamScores;
+		if (q.winningTeam === null) {
+			return `🧠 Quiz (${label}): ${emojis(ctx, team(0))} and ${emojis(ctx, team(1))} tied at ${points(red)}${play}`;
+		}
+		const w = q.winningTeam;
+		const [win, lose] = w === 0 ? [red, blue] : [blue, red];
+		return `🧠 Quiz (${label}): ${emojis(ctx, team(w))} beat ${emojis(ctx, team(1 - w))} ${points(win)}–${points(lose)}${play}`;
+	}
+	const scores = players
+		.map((p) => `${ctx.members.get(p.userId)?.emoji ?? ""} ${points(p.score)}`)
+		.join(" · ");
+	const winners = q.winners.length
+		? `${q.winners.map((id) => who(ctx, id)).join(" and ")} won`
+		: "nobody scored";
+	return `🧠 Quiz (${label.toLowerCase()}): ${winners} · ${scores}${play}`;
 }
 
 type Embed = { description: string; color: number; timestamp: string };

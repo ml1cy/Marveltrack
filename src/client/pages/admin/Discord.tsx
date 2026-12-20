@@ -17,6 +17,7 @@ const EVENT_LABEL: Record<DiscordEvent, string> = {
 	party_reminder: "Party reminder, an hour before",
 	poll_opened: "Poll opened",
 	poll_closed: "Poll closed",
+	quiz_finished: "Quiz results",
 	released: "Something upcoming came out",
 };
 

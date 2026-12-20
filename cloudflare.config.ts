@@ -1,4 +1,4 @@
-import { bindings, defineConfig, triggers } from "cf/config";
+import { bindings, defineConfig, exports, triggers } from "cf/config";
 import * as entrypoint from "./src/worker/index.ts" with { type: "cf-worker" };
 
 // ---- Deployment settings: fill these in before `npm run deploy` (see README, "Deploying") ----
@@ -19,6 +19,11 @@ export default defineConfig(({ mode }) => ({
 		compatibilityDate: "2026-12-16",
 		compatibilityFlags: ["nodejs_compat"],
 		entrypoint,
+		exports: {
+			default: exports.worker(),
+			// One per live quiz game, named by its join code (src/worker/quiz/room.ts).
+			QuizRoom: exports.durableObject({ storage: "sqlite" }),
+		},
 		assets: {
 			notFoundHandling: "single-page-application",
 			runWorkerFirst: ["/api/*"],

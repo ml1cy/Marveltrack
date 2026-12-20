@@ -29,12 +29,49 @@ const watchProviders = z
 	.nullish()
 	.catch(null);
 
+// Credits (for quiz questions): movies have one role per cast entry, shows a list of roles.
+const movieCredits = z
+	.object({
+		cast: z
+			.array(
+				z
+					.object({ name: str, character: str, order: num })
+					.catch({ name: null, character: null, order: null }),
+			)
+			.catch([]),
+	})
+	.nullish()
+	.catch(null);
+const tvCredits = z
+	.object({
+		cast: z
+			.array(
+				z
+					.object({
+						name: str,
+						order: num,
+						roles: z
+							.array(
+								z
+									.object({ character: str, episode_count: num })
+									.catch({ character: null, episode_count: null }),
+							)
+							.catch([]),
+					})
+					.catch({ name: null, order: null, roles: [] }),
+			)
+			.catch([]),
+	})
+	.nullish()
+	.catch(null);
+
 const movieSchema = z.object({
 	release_date: str,
 	runtime: num,
 	poster_path: str,
 	overview: str,
 	"watch/providers": watchProviders,
+	credits: movieCredits,
 });
 
 const tvSeasonSummary = z.object({
@@ -51,6 +88,7 @@ const tvSchema = z.object({
 	episode_run_time: z.array(z.number()).catch([]).default([]),
 	seasons: z.array(tvSeasonSummary).catch([]).default([]),
 	"watch/providers": watchProviders,
+	aggregate_credits: tvCredits,
 });
 
 const seasonDetail = z.object({
@@ -132,7 +170,35 @@ function dedupe(list: Array<Provider>): Array<Provider> {
 	return list.filter((p) => !seen.has(p.id) && seen.add(p.id));
 }
 
-export function parseMovie(raw: unknown): { fields: Fetched; providers: Providers | null } {
+export type CastCredit = { name: string; character: string };
+// Top-billed cast kept per title.
+export const CAST_LIMIT = 12;
+
+/** Top-billed cast with a named character; null when TMDB sent no credits (keep what's stored). */
+function topCast(
+	raw:
+		| Array<{ name?: string | null; character?: string | null; order?: number | null }>
+		| undefined,
+): Array<CastCredit> | null {
+	if (!raw) {
+		return null;
+	}
+	return raw
+		.flatMap((c) => {
+			const name = blank(c.name);
+			const character = blank(c.character);
+			return name && character ? [{ name, character, order: c.order ?? 999 }] : [];
+		})
+		.toSorted((a, b) => a.order - b.order)
+		.slice(0, CAST_LIMIT)
+		.map(({ name, character }) => ({ name, character }));
+}
+
+export function parseMovie(raw: unknown): {
+	fields: Fetched;
+	providers: Providers | null;
+	cast: Array<CastCredit> | null;
+} {
 	const m = movieSchema.parse(raw);
 	return {
 		fields: {
@@ -142,12 +208,14 @@ export function parseMovie(raw: unknown): { fields: Fetched; providers: Provider
 			overview: blank(m.overview),
 		},
 		providers: providersFrom(m["watch/providers"]),
+		cast: topCast(m.credits?.cast),
 	};
 }
 
 export function parseTv(raw: unknown): {
 	fields: Fetched;
 	providers: Providers | null;
+	cast: Array<CastCredit> | null;
 	seasons: Array<FetchedSeason>;
 	fallbackRuntime: number | null;
 } {
@@ -160,6 +228,15 @@ export function parseTv(raw: unknown): {
 			overview: blank(t.overview),
 		},
 		providers: providersFrom(t["watch/providers"]),
+		// A show's main role: the character played in the most episodes.
+		cast: topCast(
+			t.aggregate_credits?.cast.map((c) => ({
+				name: c.name,
+				order: c.order,
+				character: c.roles.toSorted((a, b) => (b.episode_count ?? 0) - (a.episode_count ?? 0))[0]
+					?.character,
+			})),
+		),
 		seasons: t.seasons
 			.map((s) => ({
 				number: s.season_number,

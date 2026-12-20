@@ -51,6 +51,7 @@ export function Layout() {
 		{ to: "/catalog", label: "Catalog", icon: "🎬" },
 		{ to: "/lists", label: "Lists", icon: "📋" },
 		{ to: "/parties", label: "Parties", icon: "🍿" },
+		{ to: "/quiz", label: "Quiz", icon: "🧠" },
 	];
 	// Phones get one "Ranks" tab for leaderboards and tier lists (each page links to the other).
 	const links = [...common, { to: "/leaderboards", label: "Ranks", icon: "🏆" }, ...meLink];

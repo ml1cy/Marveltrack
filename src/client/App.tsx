@@ -20,6 +20,7 @@ import { ActivityPage } from "./pages/Activity.tsx";
 const tiers = () => import("./pages/Tiers.tsx");
 const lists = () => import("./pages/Lists.tsx");
 const admin = () => import("./pages/admin/Admin.tsx");
+const quiz = () => import("./pages/Quiz.tsx");
 
 function RequireUser() {
 	const { me, loading, unreachable } = useAuth();
@@ -85,6 +86,8 @@ const router = createBrowserRouter([
 					{ path: "parties", element: <PartiesPage /> },
 					{ path: "leaderboards", element: <LeaderboardsPage /> },
 					{ path: "activity", element: <ActivityPage /> },
+					{ path: "quiz", lazy: async () => ({ Component: (await quiz()).QuizHubPage }) },
+					{ path: "quiz/:code", lazy: async () => ({ Component: (await quiz()).QuizGamePage }) },
 					{ path: "account", element: <Account /> },
 					{
 						path: "admin",
@@ -109,6 +112,12 @@ const router = createBrowserRouter([
 										path: "import",
 										lazy: async () => ({
 											Component: (await import("./pages/admin/ImportReview.tsx")).ImportReview,
+										}),
+									},
+									{
+										path: "quiz",
+										lazy: async () => ({
+											Component: (await import("./pages/admin/Quiz.tsx")).QuizAdmin,
 										}),
 									},
 									{

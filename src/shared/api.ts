@@ -1,5 +1,6 @@
 // Response types and shared constants for the Worker and the SPA. Request schemas live
 // in schemas.ts (zod stays out of the SPA bundle).
+import type { QuizActivity } from "./quiz.ts";
 import type { OpinionTarget, WatchTarget } from "./schemas.ts";
 
 export type { OpinionTarget, WatchTarget };
@@ -405,6 +406,18 @@ export type BadgeRow = Streak & {
 	recent: Array<string>;
 };
 
+export type QuizRow = {
+	userId: number;
+	games: number;
+	wins: number;
+	// Percent of games won, one decimal; null before any game.
+	winRate: number | null;
+	points: number;
+	best: number;
+	// Percent of questions answered right; null before any game.
+	accuracy: number | null;
+};
+
 export type RatedItem = TierItem & { average: number; spread: number; count: number };
 
 export type Leaderboards = {
@@ -417,6 +430,8 @@ export type Leaderboards = {
 	badges: Array<BadgeRow>;
 	ratings: { highest: Array<RatedItem>; lowest: Array<RatedItem>; divisive: Array<RatedItem> };
 	minRatings: number;
+	// Live quiz results (time-filtered by when games finished).
+	quiz: Array<QuizRow>;
 };
 
 export const ACTIVITY_TYPES = [
@@ -432,6 +447,8 @@ export const ACTIVITY_TYPES = [
 	"poll_closed",
 	// An upcoming title reached its release date (no actor).
 	"released",
+	// A live quiz game ended (credited to the top scorer; the payload has everyone).
+	"quiz_finished",
 ] as const;
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];
 export const isActivityType = (v: unknown): v is ActivityType =>
@@ -452,6 +469,7 @@ export type ActivityEvent = {
 	partyId: number | null;
 	scheduledAt: number | null;
 	attendees: Array<number>;
+	quiz: QuizActivity | null;
 };
 
 export type ActivityPage = {
