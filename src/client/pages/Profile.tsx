@@ -74,9 +74,7 @@ export function Profile() {
 
 			{data.byFranchise.length > 0 && (
 				<Card>
-					<h2 className="mb-3 text-sm font-semibold tracking-wide text-muted uppercase">
-						By franchise
-					</h2>
+					<h2 className="mb-3 text-base font-semibold">By franchise</h2>
 					<ul className="space-y-3">
 						{data.byFranchise.map((f) => (
 							<li key={f.franchise}>
@@ -120,7 +118,7 @@ export function Profile() {
 
 			<Card>
 				<div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-					<h2 className="text-sm font-semibold tracking-wide text-muted uppercase">
+					<h2 className="text-base font-semibold">
 						Badges · {data.badges.length}/{BADGES.length}
 					</h2>
 					<p className="text-sm">
@@ -159,11 +157,11 @@ export function Profile() {
 
 			{data.reviews.length > 0 && (
 				<Card>
-					<h2 className="mb-3 text-sm font-semibold tracking-wide text-muted uppercase">Reviews</h2>
+					<h2 className="mb-3 text-base font-semibold">Reviews</h2>
 					<ul className="space-y-4">
 						{data.reviews.map((r) => (
 							<li key={`${r.targetType}:${r.targetId}`} className="flex gap-3">
-								<Link to={`/t/${r.slug}`} className="shrink-0">
+								<Link to={`/t/${r.slug}`} className="shrink-0" tabIndex={-1} aria-hidden>
 									<Poster path={r.posterPath} name={r.name} size="w92" className="w-10 rounded" />
 								</Link>
 								<div className="min-w-0 flex-1 space-y-1">
@@ -185,9 +183,7 @@ export function Profile() {
 			)}
 
 			<Card>
-				<h2 className="mb-3 text-sm font-semibold tracking-wide text-muted uppercase">
-					Recent watches
-				</h2>
+				<h2 className="mb-3 text-base font-semibold">Recent watches</h2>
 				{data.recent.length === 0 ? (
 					<p className="text-sm text-muted">Nothing logged here yet.</p>
 				) : (
@@ -228,7 +224,7 @@ export function Profile() {
 				)}
 			</Card>
 			<Card>
-				<h2 className="mb-1 text-sm font-semibold tracking-wide text-muted uppercase">Activity</h2>
+				<h2 className="mb-1 text-base font-semibold">Activity</h2>
 				<ActivityFeed
 					key={member.id}
 					user={member.username ?? String(member.id)}

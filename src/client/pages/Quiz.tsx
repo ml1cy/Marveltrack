@@ -611,7 +611,7 @@ function LiveGame({ code }: { code: string }) {
 			{state.phase === "lobby" && <Lobby state={state} meId={meId} isHost={isHost} send={send} />}
 			{state.phase === "countdown" && (
 				<Card className="py-10 text-center">
-					<p className="text-sm tracking-widest text-muted uppercase">Get ready</p>
+					<p className="text-sm text-muted">Get ready</p>
 					<p className="font-display text-8xl text-gold tabular-nums" aria-hidden>
 						{Math.max(1, Math.ceil(remaining / 1000))}
 					</p>
@@ -754,7 +754,7 @@ function Lobby({
 		<div className="space-y-4">
 			<Card className="flex flex-wrap items-center justify-between gap-3">
 				<div>
-					<p className="text-xs tracking-widest text-muted uppercase">Game code</p>
+					<p className="text-sm text-muted">Game code</p>
 					<p className="font-mono text-4xl font-bold tracking-[0.3em] text-gold">{state.code}</p>
 				</div>
 				<Button variant="ghost" onClick={share}>
@@ -1069,7 +1069,7 @@ function Results({
 			<table className="w-full text-sm">
 				<caption className="sr-only">Final scores</caption>
 				<thead>
-					<tr className="text-left text-xs text-muted uppercase">
+					<tr className="text-left text-sm text-muted">
 						<th scope="col" className="py-1 font-medium">
 							Player
 						</th>

@@ -173,6 +173,8 @@ describe("discord formatting", () => {
 		posterPath: null,
 		franchise: "MCU" as const,
 		releaseOrder: 1,
+		chronoOrder: 1,
+		year: 2008,
 	};
 	const event = (over: Partial<ActivityEvent>): ActivityEvent => ({
 		id: 1,
@@ -190,6 +192,8 @@ describe("discord formatting", () => {
 		scheduledAt: null,
 		attendees: [],
 		quiz: null,
+		count: null,
+		items: [],
 		...over,
 	});
 

@@ -111,11 +111,20 @@ export const authRoutes = new Hono<AppEnv>()
 			throw new HTTPException(400, { message: INVALID_LINK });
 		}
 		const target = inv.user_id ? await getMe(c.env.DB, inv.user_id) : null;
+		const carried =
+			inv.kind === "invite" && inv.user_id
+				? await c.env.DB.prepare(
+						"SELECT COUNT(*) AS n FROM watch_logs WHERE user_id = ?1 AND target_type <> 'episode'",
+					)
+						.bind(inv.user_id)
+						.first<{ n: number }>()
+				: null;
 		const preview: InvitePreview = {
 			kind: inv.kind,
 			displayName: target?.displayName ?? inv.display_name ?? "New member",
 			emoji: target?.emoji ?? inv.emoji ?? "🦸",
 			username: inv.kind === "reset" ? (target?.username ?? null) : null,
+			carriedOver: carried?.n ?? 0,
 		};
 		return c.json(preview);
 	})

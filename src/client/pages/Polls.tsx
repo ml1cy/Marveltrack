@@ -66,9 +66,7 @@ export function PollsPage() {
 
 					{data.closed.length > 0 && (
 						<section className="space-y-3">
-							<h2 className="pt-2 text-sm font-semibold tracking-wide text-muted uppercase">
-								Closed
-							</h2>
+							<h2 className="pt-2 text-base font-semibold">Closed</h2>
 							{data.closed.map((p) => (
 								<PollCard key={p.id} poll={p} members={data.members} onChanged={reload} />
 							))}

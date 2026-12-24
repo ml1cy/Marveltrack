@@ -85,7 +85,7 @@ export function PartiesPage() {
 					)}
 
 					<section className="space-y-3">
-						<h2 className="text-sm font-semibold tracking-wide text-muted uppercase">Upcoming</h2>
+						<h2 className="text-base font-semibold">Upcoming</h2>
 						{data.upcoming.length === 0 ? (
 							<Card className="text-center text-sm text-muted">
 								Nothing planned.{" "}
@@ -103,7 +103,7 @@ export function PartiesPage() {
 
 					{data.past.length > 0 && (
 						<section className="space-y-3">
-							<h2 className="text-sm font-semibold tracking-wide text-muted uppercase">Past</h2>
+							<h2 className="text-base font-semibold">Past</h2>
 							{data.past.map((p) => (
 								<PartyCard key={p.id} party={p} members={data.members} onChanged={reload} />
 							))}
@@ -312,7 +312,7 @@ function PartyCard({
 	return (
 		<Card className={`space-y-3 ${party.status === "cancelled" ? "opacity-60" : ""}`}>
 			<div id={`party-${party.id}`} className="flex gap-3 scroll-mt-24">
-				<Link to={`/t/${party.item.slug}`} className="w-16 shrink-0">
+				<Link to={`/t/${party.item.slug}`} className="w-16 shrink-0" tabIndex={-1} aria-hidden>
 					<Poster path={party.item.posterPath} name={itemLabel(party.item)} size="w185" />
 				</Link>
 				<div className="min-w-0 flex-1 space-y-1">

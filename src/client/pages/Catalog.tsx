@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import type {
 	Catalog as CatalogData,
@@ -10,6 +10,7 @@ import type {
 import { FRANCHISES, KINDS, isFranchise, isKind } from "../../shared/api.ts";
 import { api } from "../api.ts";
 import { useAuth } from "../auth.tsx";
+import { Sheet } from "../components/items.tsx";
 import { Card, ErrorNote, Heading, Pill, Spinner, fieldClass } from "../components/ui.tsx";
 import {
 	KIND_LABEL,
@@ -19,22 +20,11 @@ import {
 	profilePath,
 	year,
 } from "../components/watch.tsx";
+import { ORDERS, ORDER_KEY, useStored } from "../stored.ts";
+import type { Order } from "../stored.ts";
 import { useApi } from "../useApi.ts";
 
 type View = "grid" | "matrix";
-type Order = "release" | "chrono";
-
-function useStored<T extends string>(key: string, initial: T, allowed: ReadonlyArray<T>) {
-	const [value, setValue] = useState<T>(() => {
-		const stored = localStorage.getItem(key);
-		return allowed.find((a) => a === stored) ?? initial;
-	});
-	const set = (v: T) => {
-		localStorage.setItem(key, v);
-		setValue(v);
-	};
-	return [value, set] as const;
-}
 
 const orderKey = (t: CatalogTitle, order: Order) =>
 	order === "chrono" ? (t.chronoOrder ?? t.releaseOrder) : t.releaseOrder;
@@ -54,10 +44,11 @@ export function Catalog() {
 	const { me } = useAuth();
 	const { data, error, reload } = useApi<CatalogData>("/catalog");
 	const [view, setView] = useStored<View>("mt.view", "grid", ["grid", "matrix"]);
-	const [order, setOrder] = useStored<Order>("mt.order", "release", ["release", "chrono"]);
+	const [order, setOrder] = useStored<Order>(ORDER_KEY, "release", ORDERS);
 	const [params, setParams] = useSearchParams();
 	const [busy, setBusy] = useState<number | null>(null);
 	const [actionError, setActionError] = useState<string | null>(null);
+	const [filtering, setFiltering] = useState(false);
 
 	const franchiseParam = params.get("franchise");
 	const franchise: Franchise | null = isFranchise(franchiseParam) ? franchiseParam : null;
@@ -67,19 +58,26 @@ export function Catalog() {
 	const query = params.get("q") ?? "";
 	const hideUpcoming = params.get("upcoming") === "hide";
 
-	const setParam = (key: string, value: string | null) => {
-		setParams(
-			(p) => {
-				if (value) {
-					p.set(key, value);
-				} else {
-					p.delete(key);
-				}
-				return p;
-			},
-			{ replace: true },
-		);
+	// Changes made before the URL catches up (two filters in quick succession) build on
+	// each other instead of on the last render's params.
+	const pending = useRef<URLSearchParams | null>(null);
+	useEffect(() => {
+		pending.current = null;
+	}, [params]);
+	const updateParams = (change: (p: URLSearchParams) => void) => {
+		const next = new URLSearchParams(pending.current ?? params);
+		change(next);
+		pending.current = next;
+		setParams(next, { replace: true });
 	};
+	const setParam = (key: string, value: string | null) =>
+		updateParams((p) => {
+			if (value) {
+				p.set(key, value);
+			} else {
+				p.delete(key);
+			}
+		});
 
 	// Numbered in the chosen order before filtering, so # matches the full list.
 	const ordered = useMemo(
@@ -179,10 +177,51 @@ export function Catalog() {
 	}
 
 	const others = data.members.filter((m) => m.id !== me.id);
+	const seenOptions = [
+		{ value: `unseen:${me.id}`, label: "I haven't seen" },
+		{ value: `seen:${me.id}`, label: "I've seen" },
+		{ value: "nobody", label: "Nobody's seen" },
+		{ value: "everyone", label: "Everyone's seen" },
+		...others.flatMap((m) => [
+			{ value: `seen:${m.id}`, label: `${m.emoji} ${m.displayName} has seen` },
+			{ value: `unseen:${m.id}`, label: `${m.emoji} ${m.displayName} hasn't seen` },
+		]),
+	];
+	const chips = [
+		franchise ? { key: "franchise", label: franchise } : null,
+		kind ? { key: "kind", label: `${KIND_LABEL[kind]}s` } : null,
+		seen
+			? { key: "seen", label: seenOptions.find((o) => o.value === seen)?.label ?? "Seen by" }
+			: null,
+		hideUpcoming ? { key: "upcoming", label: "No upcoming" } : null,
+	].flatMap((c) => (c ? [c] : []));
 
 	return (
 		<div className="space-y-4">
 			<Heading sub={`${visible.length} of ${data.titles.length} titles`}>Catalog</Heading>
+
+			<div className="flex gap-2">
+				<input
+					type="search"
+					aria-label="Search titles"
+					placeholder="Search"
+					value={query}
+					onChange={(e) => setParam("q", e.target.value)}
+					className={`${fieldClass} min-w-0 flex-1 sm:max-w-xs`}
+				/>
+				<button
+					type="button"
+					onClick={() => setFiltering(true)}
+					className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-line bg-panel-2 px-3 text-sm font-semibold hover:border-zinc-500"
+				>
+					Filters
+					{chips.length > 0 && (
+						<span className="rounded-full bg-gold px-1.5 text-xs leading-5 text-ink">
+							{chips.length}
+						</span>
+					)}
+				</button>
+			</div>
 
 			<div className="flex flex-wrap items-center gap-2">
 				<Segmented<View>
@@ -203,77 +242,108 @@ export function Catalog() {
 						{ value: "chrono", label: "Timeline" },
 					]}
 				/>
-				<input
-					type="search"
-					aria-label="Search titles"
-					placeholder="Search"
-					value={query}
-					onChange={(e) => setParam("q", e.target.value)}
-					className={`${fieldClass} w-full sm:w-56`}
-				/>
 			</div>
 
-			<div className="grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap">
-				<select
-					aria-label="Franchise"
-					value={franchise ?? ""}
-					onChange={(e) => setParam("franchise", e.target.value)}
-					className={`${fieldClass} w-full min-w-0 sm:w-auto`}
-				>
-					<option value="">All franchises</option>
-					{FRANCHISES.map((f) => (
-						<option key={f} value={f}>
-							{f}
-						</option>
+			{chips.length > 0 && (
+				<ul className="flex flex-wrap gap-2" aria-label="Active filters">
+					{chips.map((c) => (
+						<li key={c.key}>
+							<button
+								type="button"
+								onClick={() => setParam(c.key, null)}
+								className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-gold/40 bg-gold/10 px-3 text-sm text-gold hover:bg-gold/20"
+							>
+								{c.label}
+								<span aria-hidden>✕</span>
+								<span className="sr-only">(remove filter)</span>
+							</button>
+						</li>
 					))}
-				</select>
-				<select
-					aria-label="Kind"
-					value={kind ?? ""}
-					onChange={(e) => setParam("kind", e.target.value)}
-					className={`${fieldClass} w-full min-w-0 sm:w-auto`}
-				>
-					<option value="">Everything</option>
-					{KINDS.map((k) => (
-						<option key={k} value={k}>
-							{KIND_LABEL[k]}s
-						</option>
-					))}
-				</select>
-				<select
-					aria-label="Who's seen it"
-					value={seen}
-					onChange={(e) => setParam("seen", e.target.value)}
-					className={`${fieldClass} w-full min-w-0 sm:w-auto`}
-				>
-					<option value="">Anyone or no one</option>
-					<option value={`unseen:${me.id}`}>I haven't seen</option>
-					<option value={`seen:${me.id}`}>I've seen</option>
-					<option value="nobody">Nobody's seen</option>
-					<option value="everyone">Everyone's seen</option>
-					{others.length > 0 && (
-						<optgroup label="Others">
-							{others.flatMap((m) => [
-								<option key={`s${m.id}`} value={`seen:${m.id}`}>
-									{m.emoji} {m.displayName} has seen
-								</option>,
-								<option key={`u${m.id}`} value={`unseen:${m.id}`}>
-									{m.emoji} {m.displayName} hasn't seen
-								</option>,
-							])}
-						</optgroup>
+					{chips.length > 1 && (
+						<li>
+							<button
+								type="button"
+								onClick={() =>
+									updateParams((p) => {
+										for (const c of chips) {
+											p.delete(c.key);
+										}
+									})
+								}
+								className="min-h-8 px-2 text-sm text-muted hover:text-white"
+							>
+								Clear all
+							</button>
+						</li>
 					)}
-				</select>
-				<label className="flex items-center gap-2 px-1 text-sm text-muted">
-					<input
-						type="checkbox"
-						checked={!hideUpcoming}
-						onChange={(e) => setParam("upcoming", e.target.checked ? null : "hide")}
-						className="size-4 accent-hero"
-					/>
-					Upcoming
-				</label>
-			</div>
+				</ul>
+			)}
+
+			{filtering && (
+				<Sheet title="Filters" onClose={() => setFiltering(false)}>
+					<label className="block space-y-1 text-sm">
+						<span className="font-medium">Franchise</span>
+						<select
+							value={franchise ?? ""}
+							onChange={(e) => setParam("franchise", e.target.value)}
+							className={`${fieldClass} w-full`}
+						>
+							<option value="">All franchises</option>
+							{FRANCHISES.map((f) => (
+								<option key={f} value={f}>
+									{f}
+								</option>
+							))}
+						</select>
+					</label>
+					<label className="block space-y-1 text-sm">
+						<span className="font-medium">Kind</span>
+						<select
+							value={kind ?? ""}
+							onChange={(e) => setParam("kind", e.target.value)}
+							className={`${fieldClass} w-full`}
+						>
+							<option value="">Everything</option>
+							{KINDS.map((k) => (
+								<option key={k} value={k}>
+									{KIND_LABEL[k]}s
+								</option>
+							))}
+						</select>
+					</label>
+					<label className="block space-y-1 text-sm">
+						<span className="font-medium">Who's seen it</span>
+						<select
+							value={seen}
+							onChange={(e) => setParam("seen", e.target.value)}
+							className={`${fieldClass} w-full`}
+						>
+							<option value="">Anyone or no one</option>
+							{seenOptions.map((o) => (
+								<option key={o.value} value={o.value}>
+									{o.label}
+								</option>
+							))}
+						</select>
+					</label>
+					<label className="flex items-center gap-2 py-1 text-sm">
+						<input
+							type="checkbox"
+							checked={!hideUpcoming}
+							onChange={(e) => setParam("upcoming", e.target.checked ? null : "hide")}
+							className="size-4 accent-hero"
+						/>
+						Show upcoming titles
+					</label>
+					<button
+						type="button"
+						onClick={() => setFiltering(false)}
+						className="min-h-10 w-full rounded-lg bg-hero px-4 text-sm font-semibold text-white hover:bg-hero-dark"
+					>
+						Show {visible.length} {visible.length === 1 ? "title" : "titles"}
+					</button>
+				</Sheet>
+			)}
 
 			<ErrorNote error={actionError} />
 

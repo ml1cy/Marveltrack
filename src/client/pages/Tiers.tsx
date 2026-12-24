@@ -333,8 +333,8 @@ function Editor({ list }: { list: TierList }) {
 
 			<Card className="space-y-3">
 				<div className="flex flex-wrap items-center gap-2">
-					<h2 className="mr-auto text-sm font-semibold tracking-wide text-muted uppercase">
-						Not placed ({cols.tray.length})
+					<h2 className="mr-auto text-base font-semibold">
+						Not placed <span className="font-normal text-muted">{cols.tray.length}</span>
 					</h2>
 					<select
 						aria-label="Franchise"
@@ -369,6 +369,12 @@ function Editor({ list }: { list: TierList }) {
 						<p className="p-2 text-sm text-muted">Everything you've watched is placed. 🎉</p>
 					)}
 				</TrayDrop>
+				<p className="text-sm text-muted">
+					Only things you've watched show up here.{" "}
+					<Link to="/catch-up" className="font-semibold text-gold hover:underline">
+						Missing something? Catch up
+					</Link>
+				</p>
 			</Card>
 
 			<DragOverlay>{activeItem ? <Tile item={activeItem} /> : null}</DragOverlay>

@@ -181,6 +181,28 @@ function Sentence({ event, members }: { event: ActivityEvent; members: Array<Mem
 		case "quiz_finished": {
 			return event.quiz ? <QuizSentence quiz={event.quiz} members={members} /> : <>A quiz ended</>;
 		}
+		case "caught_up": {
+			const count = event.count ?? event.items.length;
+			const named = event.items.slice(0, 2);
+			const rest = count - named.length;
+			return (
+				<>
+					{who} caught up on {count} {count === 1 ? "thing" : "things"} they'd already seen
+					{named.length > 0 && (
+						<>
+							:{" "}
+							{named.map((i, n) => (
+								<span key={`${i.targetType}:${i.targetId}`}>
+									{n > 0 && (rest > 0 ? ", " : " and ")}
+									<ItemLink item={i} />
+								</span>
+							))}
+							{rest > 0 && ` and ${rest} more`}
+						</>
+					)}
+				</>
+			);
+		}
 		default: {
 			return null;
 		}
@@ -197,7 +219,7 @@ function EventRow({
 	now: number;
 }) {
 	const actor = members.find((m) => m.id === event.userId);
-	const poster = event.item ?? event.winner;
+	const poster = event.item ?? event.winner ?? event.items[0] ?? null;
 	const badge =
 		event.type === "badge" && event.badgeKey
 			? badgeByKey(event.badgeKey)

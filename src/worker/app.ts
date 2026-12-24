@@ -7,6 +7,7 @@ import type { AppEnv } from "./env.ts";
 import { adminRoutes } from "./routes/admin.ts";
 import { authRoutes } from "./routes/auth.ts";
 import { catalogRoutes } from "./routes/catalog.ts";
+import { onboardingRoutes } from "./routes/onboarding.ts";
 import { opinionRoutes } from "./routes/opinions.ts";
 import { togetherRoutes } from "./routes/together.ts";
 import { quizRoutes } from "./routes/quiz.ts";
@@ -52,6 +53,7 @@ app.get("/members", requireUser, async (c) => {
 	return c.json({ members: results });
 });
 app.route("/admin", adminRoutes);
+app.route("/", onboardingRoutes);
 app.route("/", catalogRoutes);
 app.route("/", opinionRoutes);
 app.route("/", togetherRoutes);

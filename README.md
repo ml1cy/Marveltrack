@@ -20,6 +20,7 @@ test/         Workers-runtime tests (Vitest + @cloudflare/vitest-plugin)
 
 - No email is involved. An admin opens **Admin**, makes an invite link for a member (or a new person), and sends it to them however they like (text, group chat).
 - The link works once and lasts 7 days. Opening it asks for a username and password; after that the member signs in with those.
+- After joining, a short welcome tour lets them pick their name and emoji and tick off everything else they've already seen (**Catch up**, also reachable later from Home and the tier list). Home then shows a Get started checklist until they've tried each part of the app.
 - Forgotten password: an admin makes a **Password reset link** (one use, 24 hours). Using it signs the member out everywhere else.
 - The very first admin account is made at `/setup`, which asks for the `SETUP_CODE` secret. The page stops working once an admin has a username.
 

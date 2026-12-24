@@ -8,6 +8,7 @@ import { Button, Card, ErrorNote, Pill, Spinner, inputClass } from "../../compon
 const EVENT_LABEL: Record<DiscordEvent, string> = {
 	watched: "Watched something",
 	rewatched: "Rewatched something",
+	caught_up: "Caught up on several at once",
 	rated: "Rated something",
 	reviewed: "Wrote a review (never the review text)",
 	badge: "Earned a badge",

@@ -285,18 +285,14 @@ export function ItemPicker({
 			{!data && !error && <Spinner />}
 			{shownSuggestions.length > 0 && (
 				<section>
-					<h3 className="mb-1 text-xs font-semibold tracking-wide text-muted uppercase">
-						{suggestions?.label}
-					</h3>
+					<h3 className="mb-1 text-sm font-medium text-muted">{suggestions?.label}</h3>
 					<ul className="space-y-1">{shownSuggestions.map(option)}</ul>
 				</section>
 			)}
 			{data && (
 				<section>
 					{shownSuggestions.length > 0 && (
-						<h3 className="mb-1 text-xs font-semibold tracking-wide text-muted uppercase">
-							Everything
-						</h3>
+						<h3 className="mb-1 text-sm font-medium text-muted">Everything</h3>
 					)}
 					{results.length === 0 ? (
 						<p className="p-3 text-sm text-muted">Nothing matches.</p>

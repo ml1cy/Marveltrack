@@ -1,5 +1,6 @@
 import { WhereToWatch } from "../components/providers.tsx";
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import type {
 	EpisodeDetail,
@@ -142,65 +143,26 @@ export function TitlePage() {
 			</div>
 			{title.overview && <p className="text-sm text-zinc-300 sm:hidden">{title.overview}</p>}
 
-			{data.providers && <WhereToWatch providers={data.providers} />}
+			<ErrorNote error={actionError} />
+
+			{released && title.kind !== "show" && (
+				<TitleWatches
+					data={data}
+					actions={actions}
+					dateLine={<DateLine date={date} onChange={setDate} />}
+				/>
+			)}
+			{released && title.kind === "show" && (
+				<Card>
+					<DateLine date={date} onChange={setDate} />
+				</Card>
+			)}
 
 			{title.kind !== "show" && <WhoSeen members={data.members} seen={data.seen} />}
 
-			{released && (
-				<Card className="flex flex-wrap items-center gap-3">
-					<label className="flex items-center gap-2 text-sm text-muted">
-						Date for new watches
-						<input
-							type="date"
-							value={date}
-							max={localToday()}
-							onChange={(e) => setDate(e.target.value)}
-							className={`${fieldClass} w-auto`}
-						/>
-					</label>
-					{date !== localToday() && (
-						<button
-							type="button"
-							onClick={() => setDate(localToday())}
-							className="text-sm text-gold underline"
-						>
-							Today
-						</button>
-					)}
-					{date && (
-						<button
-							type="button"
-							onClick={() => setDate("")}
-							className="text-sm text-muted underline"
-						>
-							No date
-						</button>
-					)}
-				</Card>
-			)}
-
-			<ErrorNote error={actionError} />
-
-			{title.kind !== "show" && released && <TitleWatches data={data} actions={actions} />}
-
-			{data.listed && (
-				<Card className="space-y-2">
-					<h2 className="text-sm font-semibold tracking-wide text-muted uppercase">
-						Watch it together
-					</h2>
-					<ListButtons
-						target={{ targetType: "title", targetId: title.id }}
-						listed={data.listed}
-						onChanged={reload}
-					/>
-				</Card>
-			)}
-
 			{data.rating && released && (
 				<Card>
-					<h2 className="mb-3 text-sm font-semibold tracking-wide text-muted uppercase">
-						Ratings & reviews
-					</h2>
+					<h2 className="mb-3 text-base font-semibold">Ratings and reviews</h2>
 					<RatingPanel
 						target={{ targetType: "title", targetId: title.id }}
 						summary={data.rating}
@@ -228,6 +190,69 @@ export function TitlePage() {
 						/>
 					))
 				))}
+
+			{data.listed && (
+				<Card className="space-y-2">
+					<h2 className="text-base font-semibold">Watch it together</h2>
+					<ListButtons
+						target={{ targetType: "title", targetId: title.id }}
+						listed={data.listed}
+						onChanged={reload}
+					/>
+				</Card>
+			)}
+
+			{data.providers && <WhereToWatch providers={data.providers} />}
+		</div>
+	);
+}
+
+/** Which date new watches get, folded away until someone wants to change it. */
+function DateLine({ date, onChange }: { date: string; onChange: (date: string) => void }) {
+	const [open, setOpen] = useState(false);
+	const today = localToday();
+	const when = !date ? "with no date" : date === today ? "as today" : `on ${formatDate(date)}`;
+	return (
+		<div className="space-y-2 text-sm">
+			<p className="text-muted">
+				New watches are logged <span className="text-zinc-100">{when}</span>.{" "}
+				<button
+					type="button"
+					aria-expanded={open}
+					onClick={() => setOpen((o) => !o)}
+					className="font-semibold text-gold hover:underline"
+				>
+					{open ? "Done" : "Change"}
+				</button>
+			</p>
+			{open && (
+				<div className="flex flex-wrap items-center gap-2">
+					<label className="flex items-center gap-2">
+						<span className="sr-only">Watch date</span>
+						<input
+							type="date"
+							value={date}
+							max={today}
+							onChange={(e) => onChange(e.target.value)}
+							className={`${fieldClass} w-auto`}
+						/>
+					</label>
+					<button
+						type="button"
+						onClick={() => onChange(today)}
+						className="min-h-9 rounded-full border border-line bg-panel-2 px-3 hover:border-zinc-500"
+					>
+						Today
+					</button>
+					<button
+						type="button"
+						onClick={() => onChange("")}
+						className="min-h-9 rounded-full border border-line bg-panel-2 px-3 hover:border-zinc-500"
+					>
+						No date
+					</button>
+				</div>
+			)}
 		</div>
 	);
 }
@@ -236,9 +261,7 @@ function WhoSeen({ members, seen }: { members: Array<Member>; seen: Array<Member
 	const byUser = new Map(seen.map((s) => [s.userId, s]));
 	return (
 		<Card>
-			<h2 className="mb-3 text-sm font-semibold tracking-wide text-muted uppercase">
-				Who's seen it
-			</h2>
+			<h2 className="mb-3 text-base font-semibold">Who's seen it</h2>
 			<ul className="flex flex-wrap gap-3">
 				{members.map((m) => {
 					const s = byUser.get(m.id);
@@ -261,7 +284,15 @@ function WhoSeen({ members, seen }: { members: Array<Member>; seen: Array<Member
 	);
 }
 
-function TitleWatches({ data, actions }: { data: TitleDetail; actions: Actions }) {
+function TitleWatches({
+	data,
+	actions,
+	dateLine,
+}: {
+	data: TitleDetail;
+	actions: Actions;
+	dateLine: ReactNode;
+}) {
 	const target: WatchTarget = { targetType: "title", targetId: data.title.id };
 	const logs = data.myLogs;
 	const dated = logs.filter((l) => l.watchedOn).length;
@@ -290,6 +321,7 @@ function TitleWatches({ data, actions }: { data: TitleDetail; actions: Actions }
 					</>
 				)}
 			</div>
+			{dateLine}
 			<History logs={logs} actions={actions} />
 		</Card>
 	);

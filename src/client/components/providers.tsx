@@ -9,7 +9,7 @@ function Row({ label, list }: { label: string; list: Array<Provider> }) {
 	}
 	return (
 		<div className="space-y-1.5">
-			<h3 className="text-xs font-semibold tracking-wide text-muted uppercase">{label}</h3>
+			<h3 className="text-sm font-medium text-muted">{label}</h3>
 			<ul className="flex flex-wrap gap-2">
 				{list.map((p) => {
 					const src = logo(p);
@@ -51,9 +51,7 @@ export function WhereToWatch({ providers }: { providers: Providers }) {
 		0;
 	return (
 		<Card className="space-y-3">
-			<h2 className="text-sm font-semibold tracking-wide text-muted uppercase">
-				Where to watch (US)
-			</h2>
+			<h2 className="text-base font-semibold">Where to watch (US)</h2>
 			{none ? (
 				<p className="text-sm text-muted">
 					Not streaming, renting or selling anywhere in the US right now.

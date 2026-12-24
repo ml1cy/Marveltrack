@@ -45,7 +45,8 @@ export function Join() {
 				password,
 			});
 			setMe(r.user);
-			void navigate("/", { replace: true });
+			// New members get the welcome tour; a password reset goes straight home.
+			void navigate(preview?.kind === "reset" ? "/" : "/welcome", { replace: true });
 		} catch (error_) {
 			setError(error_ instanceof Error ? error_.message : "Something went wrong");
 		} finally {
@@ -93,6 +94,12 @@ export function Join() {
 					<p className="text-sm text-muted">
 						{isReset ? "Pick a new password." : "Pick a username and password to finish joining."}
 					</p>
+					{!isReset && preview.carriedOver > 0 && (
+						<p className="mt-3 rounded-lg bg-panel-2 px-3 py-2 text-sm">
+							{preview.carriedOver} {preview.carriedOver === 1 ? "watch" : "watches"} from the
+							group-chat list {preview.carriedOver === 1 ? "is" : "are"} already on your profile.
+						</p>
+					)}
 				</div>
 				{!isReset && (
 					<Field label="Username" hint={USERNAME_HINT}>

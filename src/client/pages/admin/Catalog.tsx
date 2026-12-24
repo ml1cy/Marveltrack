@@ -260,7 +260,7 @@ function TitleEditor({
 			</p>
 
 			<section className="space-y-2" aria-label="TMDB">
-				<h3 className="text-sm font-semibold tracking-wide text-muted uppercase">TMDB</h3>
+				<h3 className="text-base font-semibold">TMDB</h3>
 				{title.tmdbId !== null ? (
 					<>
 						<p className="text-sm">
@@ -342,7 +342,7 @@ function TitleEditor({
 			</section>
 
 			<form className="space-y-3" onSubmit={save} aria-label="Edit title">
-				<h3 className="text-sm font-semibold tracking-wide text-muted uppercase">Details</h3>
+				<h3 className="text-base font-semibold">Details</h3>
 				<label className="block space-y-1 text-sm">
 					<span>Name</span>
 					<input

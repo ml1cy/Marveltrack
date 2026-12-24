@@ -34,6 +34,9 @@ export const users = sqliteTable("users", {
 	// Single-letter code used by the original group-chat list (L, C, I, E, T).
 	importCode: text("import_code").unique(),
 	claimedAt: integer("claimed_at", { mode: "timestamp_ms" }),
+	// Onboarding: first saved catch-up, and when the "Get started" checklist was hidden.
+	caughtUpAt: integer("caught_up_at", { mode: "timestamp_ms" }),
+	checklistHiddenAt: integer("checklist_hidden_at", { mode: "timestamp_ms" }),
 	createdAt: createdAt(),
 });
 

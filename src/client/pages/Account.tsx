@@ -5,6 +5,7 @@ import type { FormEvent } from "react";
 import { api } from "../api.ts";
 import { useAuth } from "../auth.tsx";
 import { usePasswordFields } from "../components/PasswordFields.tsx";
+import { ProfileFields } from "../components/ProfileFields.tsx";
 import { Button, Card, ErrorNote, Heading, inputClass } from "../components/ui.tsx";
 import { Field } from "./Login.tsx";
 
@@ -48,6 +49,12 @@ export function Account() {
 					</Link>
 				</Card>
 			)}
+			<Card>
+				<h2 className="mb-3 font-semibold">Name and emoji</h2>
+				<div className="max-w-sm">
+					<ProfileFields />
+				</div>
+			</Card>
 			<InstallCard />
 			<Card>
 				<h2 className="mb-3 font-semibold">Change password</h2>

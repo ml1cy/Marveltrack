@@ -31,6 +31,11 @@ export async function watchedKeys(
 }
 
 /** Display info for every rankable unit, keyed like targetKey. */
+const yearOf = (date: string | null): number | null => {
+	const year = date ? Number(date.slice(0, 4)) : Number.NaN;
+	return Number.isInteger(year) && year > 0 ? year : null;
+};
+
 export function itemIndex(catalog: Catalog): Map<string, TierItem> {
 	const titles = new Map(catalog.titles.map((t) => [t.id, t]));
 	const items = new Map<string, TierItem>();
@@ -45,6 +50,8 @@ export function itemIndex(catalog: Catalog): Map<string, TierItem> {
 				posterPath: t.posterPath,
 				franchise: t.franchise,
 				releaseOrder: t.releaseOrder,
+				chronoOrder: t.chronoOrder ?? t.releaseOrder,
+				year: yearOf(t.releaseDate),
 			});
 		}
 	}
@@ -60,6 +67,8 @@ export function itemIndex(catalog: Catalog): Map<string, TierItem> {
 				posterPath: t.posterPath,
 				franchise: t.franchise,
 				releaseOrder: t.releaseOrder,
+				chronoOrder: t.chronoOrder ?? t.releaseOrder,
+				year: yearOf(s.releaseDate ?? t.releaseDate),
 			});
 		}
 	}

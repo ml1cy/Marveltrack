@@ -8,7 +8,7 @@ A private web app where five friends track which Marvel movies, shows, One-Shots
 
 **Owner / first admin:** Ijaz (🥷🏿). **Members:** Lucas 🥬, Chuck 🏈, Ijaz 🥷🏿, Evan 🌲, Tyler 🐊. Each member's emoji is their avatar fallback and appears in the "who's seen it" matrix. The group may grow; nothing should hard-code five people.
 
-**Status:** Phases 1–6 (Foundation, Catalog & logging, Opinions, Together, Competition & social, Data & polish) built, plus a live multiplayer quiz. Live at marvel.1cy.tech. See "Build notes" at the end for what was decided while building.
+**Status:** Phases 1–6 (Foundation, Catalog & logging, Opinions, Together, Competition & social, Data & polish) built, plus a live multiplayer quiz and an onboarding/UI pass. What's next lives in `docs/ROADMAP.md`. Live at marvel.1cy.tech. See "Build notes" at the end for what was decided while building.
 
 ## Decisions (settled — don't re-ask)
 
@@ -154,7 +154,7 @@ Fetch TMDB `watch/providers` per title/show for region US, cache in `provider_ca
 | Route                    | Contents                                                                                                                                                                                            |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/login`, `/auth/verify` | Magic-link sign-in                                                                                                                                                                                  |
-| `/`                      | Your progress ring + %, next party, group queue top 5, open poll, activity feed                                                                                                                     |
+| `/`                      | Greeting with your progress, **Up next** (your next unseen thing in release/timeline order, one-tap log), the Get started checklist, With the crew (party, poll, queue), activity, the crew         |
 | `/catalog`               | Grid and **matrix view** (rows = titles, columns = members' emojis — recreates the original list). Toggle release/chrono order. Filters: franchise, kind, watched/unwatched by any member, upcoming |
 | `/t/:slug`               | Poster, details, where to stream, who's seen it, log watch / rewatch, rating + review, reviews (blurred), episodes checklist per season, add to list                                                |
 | `/leaderboards`          | Tabs above                                                                                                                                                                                          |
@@ -162,6 +162,8 @@ Fetch TMDB `watch/providers` per title/show for region US, cache in `provider_ca
 | `/lists`                 | Group queue; `/lists/polls` polls; `/lists/:user` someone's personal list (built)                                                                                                                   |
 | `/parties`               | Upcoming + past parties, RSVP, complete                                                                                                                                                             |
 | `/u/:user`               | Profile: emoji, stats, badges, recent watches, reviews, tier list link                                                                                                                              |
+| `/welcome`               | First-run tour after joining: name and emoji, catch up, where everything lives                                                                                                                      |
+| `/catch-up`              | Poster grid of everything you haven't logged; tick what you've seen and save in one go                                                                                                              |
 | `/quiz`, `/quiz/:code`   | Live trivia: open games, new game, recent results; the game screen (lobby, questions, results, rematch)                                                                                             |
 | `/admin`                 | Invites & roles, catalog editor (add/edit titles, orders, TMDB match), import review, Discord + settings                                                                                            |
 
@@ -407,6 +409,17 @@ Each phase ends deployable. Write tests for watch logic (rollup, unchecking, % c
 - Rewards: Quiz leaderboard tab (wins, then win rate, then points; period filter applies, franchise doesn't). A team win = on the winning team; a free-for-all win = 1st place with points. Badges Worthy 🔨 (first win), Quizmaster 🧠 (10 wins), Perfect Recall 🎯 (every question right in a game of 5+). Discord event `quiz_finished` ("Quiz results").
 - Endpoints: `GET /api/quiz` (members, open/live games, 10 recent results, which sources have enough data), `POST /api/quiz/games`, `GET /api/quiz/games/:code`, `GET /api/quiz/games/:code/ws`, admin `GET|POST /api/admin/quiz/questions`, `PATCH|DELETE /api/admin/quiz/questions/:id`.
 - Tests drive real WebSockets through `app.request` (`res.webSocket`) and fire alarms with `runDurableObjectAlarm`. Phone bottom nav now has 7 items (Quiz added); it fits at 360 px.
+
+**Onboarding and UI pass (added after the quiz)**
+
+- Migration `0006_onboarding` adds `users.caught_up_at` and `users.checklist_hidden_at`. Rules and mutations in `src/worker/onboarding/service.ts`, routes in `routes/onboarding.ts` (mounted before the catalog routes), tested in `test/onboarding.test.ts`.
+- Joining with an invite goes to `/welcome` (resets go to `/`). The invite preview says how many watches a placeholder carries over (`carriedOver`, non-episode logs). The tour: confirm name and emoji → catch up → where everything lives.
+- Catch up (`POST /api/watch/catch-up`, up to 300 targets, titles that aren't shows or seasons, released only): logs every pick not already seen with no date and `source='manual'`, in one batch, plus one `caught_up` activity row (payload `count` and the first 6 target keys) instead of one `watched` row each. The picker lists later seasons of shows you've started first. The tier tray links to it.
+- Get started checklist (`GET|PUT /api/onboarding`, also in `/api/home`): catch up, rate 3 (`RATE_GOAL`), start a tier list, add to a list, play a quiz. Each step is derived from data; the checklist hides itself when all are done or when hidden.
+- `PATCH /api/me` edits your display name (1–40) and emoji (one emoji sequence, validated in `profileSchema`). Emojis are unique per member (409 names who has it), since they tell people apart in the matrix. Editable on Account and in the welcome tour.
+- `/api/home` also returns `unseen` (released things the viewer hasn't seen) and `upcoming` (next unreleased non-show title). Home's **Up next** sorts `unseen` by the stored catalog order (`mt.order`, shared via `src/client/stored.ts`); "Not now" skips locally. `TierItem` gained `chronoOrder` and `year`.
+- UI conventions now: section headings are sentence case (`text-base font-semibold`), no all-caps grey labels. Catalog filters live in a sheet behind a Filters button, active ones show as removable chips (URL changes chain through a ref so quick changes don't overwrite each other). Title pages put watch actions under the poster with the date folded into "New watches are logged … Change"; ratings come next, then lists, then where to watch. Poster links next to a text link are `aria-hidden` with `tabIndex={-1}`.
+- Discord event `caught_up` ("Caught up on several at once"). `sw.js` VERSION is bumped with each UI release.
 
 **Import**
 

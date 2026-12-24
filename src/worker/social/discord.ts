@@ -40,6 +40,7 @@ const COLORS: Record<DiscordEvent, number> = {
 	poll_closed: 0xf9_73_16,
 	released: 0xe2_36_36,
 	quiz_finished: 0x14_b8_a6,
+	caught_up: 0xe2_36_36,
 };
 
 const isDiscordEvent = (v: unknown): v is DiscordEvent => DISCORD_EVENTS.some((e) => e === v);
@@ -181,6 +182,14 @@ export function describeEvent(e: ActivityEvent, ctx: FormatContext): string {
 			return `🎬 ${link(ctx, e.item)} is out now`;
 		case "quiz_finished":
 			return e.quiz ? describeQuiz(e.quiz, ctx) : "🧠 A quiz ended";
+		case "caught_up": {
+			const count = e.count ?? e.items.length;
+			const named = e.items.slice(0, 3).map((i) => link(ctx, i));
+			const rest = count - named.length;
+			const list =
+				named.length === 0 ? "" : `: ${named.join(", ")}${rest > 0 ? ` and ${rest} more` : ""}`;
+			return `${by} caught up on ${count} ${count === 1 ? "thing" : "things"} they'd already seen${list}`;
+		}
 		default:
 			return `${by} did something`;
 	}

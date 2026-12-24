@@ -531,6 +531,8 @@ const payloadSchema = z
 			})
 			.optional()
 			.catch(undefined),
+		count: z.number().optional(),
+		targets: z.array(z.string()).optional().catch(undefined),
 	})
 	.catch({});
 
@@ -649,6 +651,11 @@ export async function loadActivity(
 				scheduledAt: payload.scheduledAt ?? null,
 				attendees: payload.attendees ?? [],
 				quiz: payload.quiz ?? null,
+				count: payload.count ?? null,
+				items: (payload.targets ?? []).flatMap((key) => {
+					const item = items.get(key);
+					return item ? [item] : [];
+				}),
 			},
 		];
 	});

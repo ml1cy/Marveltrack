@@ -234,7 +234,7 @@ function RatedList({
 }) {
 	return (
 		<Card>
-			<h2 className="mb-3 text-sm font-semibold tracking-wide text-muted uppercase">{title}</h2>
+			<h2 className="mb-3 text-base font-semibold">{title}</h2>
 			{items.length === 0 ? (
 				<p className="text-sm text-muted">Not enough ratings yet.</p>
 			) : (

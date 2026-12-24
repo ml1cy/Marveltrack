@@ -12,6 +12,7 @@ import {
 	updatePartySchema,
 	voteSchema,
 } from "../../shared/schemas.ts";
+import { loadOnboarding } from "../onboarding/service.ts";
 import { requireUser } from "../auth/session.ts";
 import type { AppEnv } from "../env.ts";
 import { parseBody, parseId } from "../lib/http.ts";
@@ -57,11 +58,20 @@ togetherRoutes.get("/home", requireUser, async (c) => {
 	const d1 = c.env.DB;
 	const user = viewer(c);
 	const [members, items] = await Promise.all([loadMembers(d1), loadItems(d1)]);
-	const [queue, polls, parties] = await Promise.all([
+	const [queue, polls, parties, onboarding, upcoming] = await Promise.all([
 		loadQueue(d1, items),
 		loadPolls(d1, user, items, { status: "open" }),
 		loadParties(d1, user, items, { planned: true }),
+		loadOnboarding(d1, user.id),
+		d1
+			.prepare(
+				`SELECT id, release_date AS releaseDate FROM titles
+				WHERE status = 'upcoming' AND kind <> 'show'
+				ORDER BY release_date IS NULL, release_date, release_order LIMIT 1`,
+			)
+			.first<{ id: number; releaseDate: string | null }>(),
 	]);
+	const next = upcoming ? items.get(`title:${upcoming.id}`) : undefined;
 	// Parties still planned a few hours after they started are probably in progress.
 	const soon = Date.now() - 6 * 3_600_000;
 	return c.json<HomeSummary>({
@@ -70,6 +80,9 @@ togetherRoutes.get("/home", requireUser, async (c) => {
 		queue: queue.slice(0, 5),
 		queueTotal: queue.length,
 		openPolls: polls.open,
+		unseen: sortedItems(items).filter((i) => i.released && !i.seenBy.includes(user.id)),
+		upcoming: next && upcoming ? { ...next, releaseDate: upcoming.releaseDate } : null,
+		onboarding,
 	});
 });
 

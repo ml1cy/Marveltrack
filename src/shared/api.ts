@@ -35,6 +35,8 @@ export type InvitePreview = {
 	emoji: string;
 	// Set for password resets.
 	username: string | null;
+	// Invites to a placeholder profile: watches already on it from the original list.
+	carriedOver: number;
 };
 
 export type CreatedLink = { id: number; link: string; expiresAt: number };
@@ -256,6 +258,10 @@ export type TierItem = OpinionTarget & {
 	posterPath: string | null;
 	franchise: Franchise;
 	releaseOrder: number;
+	// Timeline position (the title's, falling back to release order; seasons share their show's).
+	chronoOrder: number;
+	// Release year of the movie or season, when known.
+	year: number | null;
 };
 
 export type TierList = {
@@ -371,7 +377,28 @@ export type HomeSummary = {
 	queue: Array<ListItem>;
 	queueTotal: number;
 	openPolls: Array<Poll>;
+	// Released things the viewer hasn't logged (the client picks release or timeline order).
+	unseen: Array<CatalogItem>;
+	// The next upcoming title, if any.
+	upcoming: (CatalogItem & { releaseDate: string | null }) | null;
+	onboarding: Onboarding;
 };
+
+// ---------- Onboarding ----------
+
+export const ONBOARDING_STEPS = ["catch_up", "rate", "tiers", "list", "quiz"] as const;
+export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
+
+export type Onboarding = {
+	// The member hid the "Get started" checklist.
+	hidden: boolean;
+	done: Record<OnboardingStep, boolean>;
+	// How many things they've rated (the "rate" step wants RATE_GOAL).
+	rated: number;
+};
+
+export const RATE_GOAL = 3;
+export const CATCH_UP_MAX = 300;
 
 // ---------- Competition & social: leaderboards, badges, activity, Discord ----------
 
@@ -449,6 +476,8 @@ export const ACTIVITY_TYPES = [
 	"released",
 	// A live quiz game ended (credited to the top scorer; the payload has everyone).
 	"quiz_finished",
+	// Logged several things at once from the catch-up screen (one post instead of one per item).
+	"caught_up",
 ] as const;
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];
 export const isActivityType = (v: unknown): v is ActivityType =>
@@ -470,6 +499,9 @@ export type ActivityEvent = {
 	scheduledAt: number | null;
 	attendees: Array<number>;
 	quiz: QuizActivity | null;
+	// caught_up: how many were logged, and a few of them.
+	count: number | null;
+	items: Array<TierItem>;
 };
 
 export type ActivityPage = {

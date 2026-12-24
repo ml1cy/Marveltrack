@@ -139,9 +139,7 @@ export function Members() {
 
 			{data.invites.length > 0 && (
 				<Card>
-					<h2 className="mb-2 text-sm font-semibold tracking-wide text-muted uppercase">
-						Open invites for new members
-					</h2>
+					<h2 className="mb-2 text-base font-semibold">Open invites for new members</h2>
 					<ul className="space-y-2">
 						{data.invites.map((i) => (
 							<li key={i.id} className="flex items-center justify-between gap-3 text-sm">

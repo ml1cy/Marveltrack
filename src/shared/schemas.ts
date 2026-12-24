@@ -2,6 +2,7 @@
 // which only needs the types and constants there, doesn't bundle zod.
 import { z } from "zod";
 import {
+	CATCH_UP_MAX,
 	DISCORD_EVENTS,
 	DISCORD_WEBHOOK_PATTERN,
 	NOTE_MAX,
@@ -102,6 +103,40 @@ export const opinionTargetSchema = z.object({
 	targetId: z.number().int().positive(),
 });
 export type OpinionTarget = z.infer<typeof opinionTargetSchema>;
+
+// Catch-up: log several things at once (undated), e.g. later seasons the old list never tracked.
+export const catchUpSchema = z.object({
+	targets: z
+		.array(opinionTargetSchema)
+		.min(1)
+		.max(CATCH_UP_MAX)
+		.refine((ts) => new Set(ts.map((t) => `${t.targetType}:${t.targetId}`)).size === ts.length, {
+			message: "Each item can only be picked once",
+		}),
+});
+
+export const onboardingSchema = z.object({ hidden: z.boolean() });
+
+// A member's own name and emoji.
+export const profileSchema = z
+	.object({
+		displayName: z.string().trim().min(1).max(40).optional(),
+		emoji: z
+			.string()
+			.trim()
+			.min(1)
+			.max(16)
+			.refine(
+				(v) =>
+					/^(?:\p{Extended_Pictographic}|\p{Emoji_Component}|\u200d|\ufe0f|\u20e3)+$/u.test(v) &&
+					/[\p{Extended_Pictographic}\p{Regional_Indicator}]/u.test(v),
+				{ message: "Pick an emoji" },
+			)
+			.optional(),
+	})
+	.refine((v) => v.displayName !== undefined || v.emoji !== undefined, {
+		message: "Nothing to change",
+	});
 
 export const ratingSchema = opinionTargetSchema.extend({
 	// Half-star steps: 1 = ½ star … 10 = 5 stars.

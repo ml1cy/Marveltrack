@@ -21,6 +21,7 @@ const tiers = () => import("./pages/Tiers.tsx");
 const lists = () => import("./pages/Lists.tsx");
 const admin = () => import("./pages/admin/Admin.tsx");
 const quiz = () => import("./pages/Quiz.tsx");
+const catchUp = () => import("./pages/CatchUp.tsx");
 
 function RequireUser() {
 	const { me, loading, unreachable } = useAuth();
@@ -67,6 +68,11 @@ const router = createBrowserRouter([
 	{
 		element: <RequireUser />,
 		children: [
+			// The new-member tour has its own focused screen, without the nav.
+			{
+				path: "welcome",
+				lazy: async () => ({ Component: (await import("./pages/Welcome.tsx")).Welcome }),
+			},
 			{
 				element: <Layout />,
 				children: [
@@ -88,6 +94,7 @@ const router = createBrowserRouter([
 					{ path: "activity", element: <ActivityPage /> },
 					{ path: "quiz", lazy: async () => ({ Component: (await quiz()).QuizHubPage }) },
 					{ path: "quiz/:code", lazy: async () => ({ Component: (await quiz()).QuizGamePage }) },
+					{ path: "catch-up", lazy: async () => ({ Component: (await catchUp()).CatchUpPage }) },
 					{ path: "account", element: <Account /> },
 					{
 						path: "admin",
