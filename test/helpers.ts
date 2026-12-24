@@ -9,7 +9,7 @@ export type Res = { status: number; body: any; cookie: string | null };
 export async function call(
 	method: string,
 	path: string,
-	opts: { body?: unknown; cookie?: string | null; ip?: string } = {},
+	opts: { body?: unknown; cookie?: string | null; ip?: string; group?: number } = {},
 ): Promise<Res> {
 	const headers: Record<string, string> = {
 		"CF-Connecting-IP": opts.ip ?? "203.0.113.1",
@@ -20,6 +20,9 @@ export async function call(
 	}
 	if (opts.cookie) {
 		headers.cookie = opts.cookie;
+	}
+	if (opts.group !== undefined) {
+		headers["X-Group"] = String(opts.group);
 	}
 	const res = await app.request(
 		`https://tracker.example${path}`,

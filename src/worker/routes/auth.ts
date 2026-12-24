@@ -5,12 +5,19 @@ import {
 	acceptInviteSchema,
 	changePasswordSchema,
 	invitePreviewSchema,
+	joinGroupSchema,
 	loginRequestSchema,
 	setupSchema,
 } from "../../shared/schemas.ts";
 import type { InvitePreview } from "../../shared/api.ts";
 import { LIMITS, hit } from "../auth/rate-limit.ts";
-import { createSession, deleteSessions, destroySession, requireUser } from "../auth/session.ts";
+import {
+	createSession,
+	deleteSessions,
+	destroySession,
+	requireUser,
+	currentUser,
+} from "../auth/session.ts";
 import {
 	claimFirstAdmin,
 	getMe,
@@ -19,6 +26,7 @@ import {
 	usernameTaken,
 } from "../auth/users.ts";
 import type { AppEnv } from "../env.ts";
+import { checkRoom, joinStatements } from "../groups/service.ts";
 import { sha256Hex } from "../lib/crypto.ts";
 import { parseBody } from "../lib/http.ts";
 import { hashPassword, needsRehash, safeEqualStrings, verifyPassword } from "../lib/password.ts";
@@ -39,19 +47,20 @@ type InviteRow = {
 	user_id: number | null;
 	display_name: string | null;
 	emoji: string | null;
+	group_id: number | null;
 };
 
 async function findLiveInvite(d1: D1Database, token: string): Promise<InviteRow | null> {
 	return d1
 		.prepare(
-			`SELECT id, kind, user_id, display_name, emoji FROM invites
+			`SELECT id, kind, user_id, display_name, emoji, group_id FROM invites
 			 WHERE token_hash = ?1 AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ?2`,
 		)
 		.bind(await sha256Hex(token), Date.now())
 		.first<InviteRow>();
 }
 
-const INVALID_LINK = "This link is invalid, already used, or expired. Ask an admin for a new one.";
+const INVALID_LINK = "This link is invalid, already used, or expired. Ask for a new one.";
 
 export const authRoutes = new Hono<AppEnv>()
 	.post("/login", async (c) => {
@@ -119,9 +128,16 @@ export const authRoutes = new Hono<AppEnv>()
 						.bind(inv.user_id)
 						.first<{ n: number }>()
 				: null;
+		const group =
+			inv.kind === "invite" && inv.group_id !== null
+				? await c.env.DB.prepare("SELECT id, name, emoji FROM groups WHERE id = ?1")
+						.bind(inv.group_id)
+						.first<{ id: number; name: string; emoji: string }>()
+				: null;
 		const preview: InvitePreview = {
+			group,
 			kind: inv.kind,
-			displayName: target?.displayName ?? inv.display_name ?? "New member",
+			displayName: target?.displayName ?? inv.display_name ?? "",
 			emoji: target?.emoji ?? inv.emoji ?? "🦸",
 			username: inv.kind === "reset" ? (target?.username ?? null) : null,
 			carriedOver: carried?.n ?? 0,
@@ -184,7 +200,7 @@ export const authRoutes = new Hono<AppEnv>()
 						`INSERT INTO users (username, password_hash, display_name, emoji, claimed_at)
 						 VALUES (?1, ?2, ?3, ?4, ?5) RETURNING id`,
 					)
-					.bind(username, passwordHash, inv.display_name ?? "New member", inv.emoji ?? "🦸", now)
+					.bind(username, passwordHash, inv.display_name ?? username, inv.emoji ?? "🦸", now)
 					.first<{ id: number }>();
 				if (!created) {
 					throw new HTTPException(500, { message: "Could not create your account." });
@@ -200,12 +216,39 @@ export const authRoutes = new Hono<AppEnv>()
 			throw error;
 		}
 
-		await db
-			.prepare("INSERT INTO activity (user_id, type) VALUES (?1, 'joined')")
-			.bind(userId)
-			.run();
+		// New people join the link's group (which posts that they joined there); someone claiming
+		// a placeholder is already in theirs.
+		const group = inv.group_id === null ? null : await groupStillThere(db, inv.group_id);
+		await db.batch(
+			group && !inv.user_id
+				? joinStatements(db, group, userId, "member", now)
+				: [db.prepare("INSERT INTO activity (user_id, type) VALUES (?1, 'joined')").bind(userId)],
+		);
 		await createSession(c, userId);
 		return c.json({ user: await getMe(db, userId) });
+	})
+
+	// Someone with an account uses a group's invite link to join it.
+	.post("/invite/join", requireUser, async (c) => {
+		const { token } = await parseBody(c, joinGroupSchema);
+		await limit(c, `invite-ip:${ip(c)}`, LIMITS.invitePerIp);
+		const db = c.env.DB;
+		const me = currentUser(c);
+		const inv = await findLiveInvite(db, token);
+		const group =
+			inv?.kind === "invite" && !inv.user_id && inv.group_id !== null
+				? await groupStillThere(db, inv.group_id)
+				: null;
+		if (!inv || group === null) {
+			throw new HTTPException(400, { message: INVALID_LINK });
+		}
+		await checkRoom(db, group, me.id);
+		const now = Date.now();
+		if (!(await consume(db, inv.id, now))) {
+			throw new HTTPException(400, { message: INVALID_LINK });
+		}
+		await db.batch(joinStatements(db, group, me.id, "member", now));
+		return c.json({ groupId: group });
 	})
 
 	// ----- First-run setup for the first admin -----
@@ -245,4 +288,12 @@ async function consume(d1: D1Database, inviteId: number, now: number): Promise<b
 		.bind(inviteId, now)
 		.first();
 	return row !== null;
+}
+
+async function groupStillThere(d1: D1Database, groupId: number): Promise<number | null> {
+	const row = await d1
+		.prepare("SELECT id FROM groups WHERE id = ?1")
+		.bind(groupId)
+		.first<{ id: number }>();
+	return row?.id ?? null;
 }

@@ -47,7 +47,7 @@ export function GroupQueue() {
 			</Heading>
 			{data && <ListTabs members={data.members} />}
 			<ErrorNote error={error} />
-			{data ? (
+			{data?.group ? (
 				<ListEditor
 					key={data.group.items.map((i) => i.id).join()}
 					list={data.group}
@@ -66,8 +66,10 @@ export function GroupQueue() {
 
 export function MemberList() {
 	const { user = "" } = useParams();
-	const { me } = useAuth();
-	const { data, error, reload } = useApi<Lists>("/lists");
+	const { me, group } = useAuth();
+	// Anyone in your groups or a friend; the tabs show your group.
+	const { data, error, reload } = useApi<Lists>(`/lists?user=${encodeURIComponent(user)}`);
+	const { data: crew } = useApi<{ members: Array<Member> }>(group ? "/members" : null);
 	const member = data?.members.find(
 		(m) => m.username === user.toLowerCase() || String(m.id) === user,
 	);
@@ -87,8 +89,10 @@ export function MemberList() {
 			>
 				{own ? "My watchlist" : member ? `${member.emoji} ${member.displayName}'s list` : "List"}
 			</Heading>
-			{data && <ListTabs members={data.members} />}
-			<ErrorNote error={error} />
+			{group && <ListTabs members={crew?.members ?? []} />}
+			{error ? (
+				<p className="text-muted">You can see lists of people in your groups and your friends.</p>
+			) : null}
 			{data && !member && <p className="text-muted">No member called “{user}”.</p>}
 			{data && member && list && (
 				<ListEditor

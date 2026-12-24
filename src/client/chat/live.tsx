@@ -71,7 +71,7 @@ function isChatEvent(v: unknown): v is ChatEvent {
 const scheme = () => (window.location.protocol === "https:" ? "wss" : "ws");
 
 export function ChatProvider({ children }: { children: ReactNode }) {
-	const { me } = useAuth();
+	const { me, group } = useAuth();
 	const meId = me?.id ?? null;
 	const [inbox, setInbox] = useState<ChatInbox | null>(null);
 	const [inboxError, setInboxError] = useState<string | null>(null);
@@ -178,6 +178,16 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 	}, [meId, refresh]);
 
 	useEffect(() => () => clearTimeout(timer.current), []);
+
+	// The crew room and discussions in the inbox belong to the active group.
+	const groupId = group?.id ?? null;
+	const shownGroup = useRef(groupId);
+	useEffect(() => {
+		if (meId !== null && shownGroup.current !== groupId) {
+			shownGroup.current = groupId;
+			refresh();
+		}
+	}, [meId, groupId, refresh]);
 
 	const subscribe = useCallback((listener: Listener) => {
 		listeners.current.add(listener);

@@ -92,7 +92,7 @@ function NewPoll({
 	const [picking, setPicking] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
-	const queue = lists?.group.items.map((i) => i.item) ?? [];
+	const queue = lists?.group?.items.map((i) => i.item) ?? [];
 	const chosen = new Set(options.map(itemKey));
 	const full = options.length >= POLL_OPTIONS_MAX;
 

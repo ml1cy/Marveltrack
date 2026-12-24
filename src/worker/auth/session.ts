@@ -101,6 +101,14 @@ export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
 	await next();
 };
 
+/** The signed-in member (401 if nobody is). */
+export function currentUser(c: Context<AppEnv>): Me {
+	if (!c.var.user) {
+		throw new HTTPException(401, { message: "Sign in required" });
+	}
+	return c.var.user;
+}
+
 export const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
 	if (!c.var.user) {
 		throw new HTTPException(401, { message: "Sign in required" });

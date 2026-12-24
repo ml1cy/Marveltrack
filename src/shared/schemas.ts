@@ -7,6 +7,7 @@ import {
 	CHAT_REACTIONS,
 	DISCORD_EVENTS,
 	DISCORD_WEBHOOK_PATTERN,
+	GROUP_NAME_MAX,
 	NOTE_MAX,
 	PICK_KINDS,
 	PICK_MODES,
@@ -20,7 +21,7 @@ import type { Franchise } from "./api.ts";
 import { QUIZ_MODES, QUIZ_ROUNDS, QUIZ_SECONDS, QUIZ_SOURCES } from "./quiz.ts";
 
 // Words that are pages of their own under /lists/ and /tiers/, so they can't be usernames.
-export const RESERVED_USERNAMES: ReadonlyArray<string> = ["group", "pick", "polls"];
+export const RESERVED_USERNAMES: ReadonlyArray<string> = ["group", "pick", "polls", "friends"];
 
 export const usernameSchema = z
 	.string()
@@ -127,22 +128,24 @@ export const catchUpSchema = z.object({
 
 export const onboardingSchema = z.object({ hidden: z.boolean() });
 
+// One emoji (a single sequence, skin tones and flags included).
+export const emojiSchema = z
+	.string()
+	.trim()
+	.min(1)
+	.max(16)
+	.refine(
+		(v) =>
+			/^(?:\p{Extended_Pictographic}|\p{Emoji_Component}|\u200d|\ufe0f|\u20e3)+$/u.test(v) &&
+			/[\p{Extended_Pictographic}\p{Regional_Indicator}]/u.test(v),
+		{ message: "Pick an emoji" },
+	);
+
 // A member's own name and emoji.
 export const profileSchema = z
 	.object({
 		displayName: z.string().trim().min(1).max(40).optional(),
-		emoji: z
-			.string()
-			.trim()
-			.min(1)
-			.max(16)
-			.refine(
-				(v) =>
-					/^(?:\p{Extended_Pictographic}|\p{Emoji_Component}|\u200d|\ufe0f|\u20e3)+$/u.test(v) &&
-					/[\p{Extended_Pictographic}\p{Regional_Indicator}]/u.test(v),
-				{ message: "Pick an emoji" },
-			)
-			.optional(),
+		emoji: emojiSchema.optional(),
 	})
 	.refine((v) => v.displayName !== undefined || v.emoji !== undefined, {
 		message: "Nothing to change",
@@ -348,3 +351,33 @@ export const chatReactSchema = z.object({ emoji: z.enum(CHAT_REACTIONS), on: z.b
 export const chatReadSchema = z.object({ lastId: z.number().int().nonnegative() });
 
 export const chatPageSchema = z.object({ before: z.coerce.number().int().positive().optional() });
+
+// ---------- Friend groups & friends ----------
+
+export const newGroupSchema = z.object({
+	name: z.string().trim().min(1).max(GROUP_NAME_MAX),
+	emoji: emojiSchema.optional(),
+});
+
+export const editGroupSchema = z
+	.object({
+		name: z.string().trim().min(1).max(GROUP_NAME_MAX).optional(),
+		emoji: emojiSchema.optional(),
+	})
+	.refine((v) => v.name !== undefined || v.emoji !== undefined, { message: "Nothing to change" });
+
+export const groupRoleSchema = z.object({ role: z.enum(["admin", "member"]) });
+
+// A group admin's invite link: an optional name and emoji for the new member's profile.
+export const groupInviteSchema = z.object({
+	displayName: z.string().trim().min(1).max(40).optional(),
+	emoji: emojiSchema.optional(),
+});
+
+export const groupAddSchema = z.object({ userId: z.number().int().positive() });
+
+export const friendRequestSchema = z.object({
+	username: z.string().trim().toLowerCase().min(1).max(24),
+});
+
+export const joinGroupSchema = z.object({ token: z.string().min(16).max(128) });

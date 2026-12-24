@@ -23,6 +23,7 @@ const admin = () => import("./pages/admin/Admin.tsx");
 const quiz = () => import("./pages/Quiz.tsx");
 const chat = () => import("./pages/Chat.tsx");
 const catchUp = () => import("./pages/CatchUp.tsx");
+const groups = () => import("./pages/Groups.tsx");
 const review = () => import("./pages/Review.tsx");
 
 function RequireUser() {
@@ -116,6 +117,12 @@ const router = createBrowserRouter([
 					{ path: "catch-up", lazy: async () => ({ Component: (await catchUp()).CatchUpPage }) },
 					{ path: "review/:year", lazy: async () => ({ Component: (await review()).CrewYear }) },
 					{ path: "account", element: <Account /> },
+					{ path: "groups", lazy: async () => ({ Component: (await groups()).GroupsListPage }) },
+					{ path: "groups/:id", lazy: async () => ({ Component: (await groups()).GroupPage }) },
+					{
+						path: "friends",
+						lazy: async () => ({ Component: (await import("./pages/Friends.tsx")).FriendsPage }),
+					},
 					{
 						path: "admin",
 						element: <RequireAdmin />,
@@ -145,12 +152,6 @@ const router = createBrowserRouter([
 										path: "quiz",
 										lazy: async () => ({
 											Component: (await import("./pages/admin/Quiz.tsx")).QuizAdmin,
-										}),
-									},
-									{
-										path: "discord",
-										lazy: async () => ({
-											Component: (await import("./pages/admin/Discord.tsx")).DiscordAdmin,
 										}),
 									},
 								],

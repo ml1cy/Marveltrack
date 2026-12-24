@@ -18,4 +18,15 @@ beforeEach(async () => {
 	for (const m of seed) {
 		await env.DB.batch(m.queries.map((q) => env.DB.prepare(q)));
 	}
+	// As 0009_groups does on a live database: everyone seeded is in group 1 with the queue.
+	await env.DB.batch([
+		env.DB.prepare(
+			`INSERT INTO groups (id, name, emoji, created_by, created_at)
+			VALUES (1, 'The Crew', '🍿', (SELECT id FROM users WHERE role = 'admin' ORDER BY id LIMIT 1), 0)`,
+		),
+		env.DB.prepare(
+			"INSERT INTO group_members (group_id, user_id, role, joined_at) SELECT 1, id, role, 0 FROM users",
+		),
+		env.DB.prepare("UPDATE lists SET group_id = 1 WHERE kind = 'group'"),
+	]);
 });

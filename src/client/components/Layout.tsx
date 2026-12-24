@@ -3,6 +3,7 @@ import { NavLink, Outlet, ScrollRestoration, useLocation } from "react-router";
 import { useAuth } from "../auth.tsx";
 import { ChatProvider, useChatLive } from "../chat/live.tsx";
 import { useOnline } from "../pwa.ts";
+import { GroupSwitcher, NoGroup, needsGroup } from "./groups.tsx";
 
 const SITE = "Marvel Tracker";
 
@@ -77,7 +78,7 @@ function ChatButton() {
 }
 
 function Shell() {
-	const { me } = useAuth();
+	const { me, group } = useAuth();
 	const { pathname } = useLocation();
 	const online = useOnline();
 	const meLink = me ? [{ to: `/u/${me.username ?? me.id}`, label: "Me", icon: me.emoji }] : [];
@@ -110,8 +111,13 @@ function Shell() {
 				Skip to content
 			</a>
 			<header className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-ink/90 px-4 py-3 backdrop-blur">
-				<NavLink to="/" className="font-display text-2xl tracking-wider uppercase">
-					<span className="text-hero-light">Marvel</span> Tracker
+				<NavLink
+					to="/"
+					aria-label="Marvel Tracker home"
+					className="font-display text-2xl tracking-wider uppercase"
+				>
+					<span className="text-hero-light">Marvel</span>
+					<span className="hidden min-[400px]:inline"> Tracker</span>
 				</NavLink>
 				<nav className="hidden gap-1 sm:flex" aria-label="Main">
 					{topLinks.map((l) => (
@@ -129,6 +135,7 @@ function Shell() {
 				</nav>
 				{me && (
 					<div className="flex items-center gap-1">
+						<GroupSwitcher />
 						<ChatButton />
 						<NavLink
 							to="/account"
@@ -156,7 +163,8 @@ function Shell() {
 				tabIndex={-1}
 				className="flex-1 px-4 pt-4 pb-24 focus:outline-none sm:pb-8"
 			>
-				<Outlet />
+				{/* Switching groups remounts the page, so it loads that group's data. */}
+				{me && !group && needsGroup(pathname) ? <NoGroup /> : <Outlet key={group?.id ?? 0} />}
 			</main>
 			<ScrollRestoration />
 

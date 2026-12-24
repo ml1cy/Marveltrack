@@ -13,6 +13,7 @@ import { api, send, tmdbImage } from "../api.ts";
 import { useAuth } from "../auth.tsx";
 import { ActivityFeed } from "../components/activity.tsx";
 import { InstallCard } from "../components/InstallCard.tsx";
+import { NoGroup } from "../components/groups.tsx";
 import { ReviewBanner, isReviewSeason } from "../components/ReviewBanner.tsx";
 import { ItemRow, formatDateTime, fromNow, itemKey, itemLabel } from "../components/items.tsx";
 import { Card, ErrorNote, Spinner } from "../components/ui.tsx";
@@ -27,7 +28,7 @@ const sectionTitle = "text-base font-semibold";
 const linkClass = "text-sm font-semibold text-gold hover:underline";
 
 export function Home() {
-	const { me } = useAuth();
+	const { me, group } = useAuth();
 	const profilePath = me ? `/users/${me.username ?? me.id}` : null;
 	const { data: profile, reload: reloadProfile } = useApi<Profile>(profilePath);
 	const { data: home, reload } = useApi<HomeSummary>("/home");
@@ -68,13 +69,16 @@ export function Home() {
 				)}
 			</header>
 
+			{/* Before anything else: without a group, finding one is the next step. */}
+			{home && !group && <NoGroup level="h2" />}
+
 			{me && isReviewSeason() && <ReviewBanner member={me} isMe />}
 
 			{home ? (
 				<>
 					<UpNext home={home} onLogged={refresh} />
 					<GetStarted onboarding={home.onboarding} onChange={reload} />
-					<WithTheCrew home={home} />
+					{group && <WithTheCrew home={home} />}
 				</>
 			) : (
 				<Spinner />
@@ -82,17 +86,27 @@ export function Home() {
 
 			<InstallCard dismissible />
 
-			<Card>
-				<div className="mb-1 flex items-center justify-between">
-					<h2 className={sectionTitle}>Latest from the crew</h2>
-					<Link to="/activity" className={linkClass}>
-						See all
-					</Link>
-				</div>
-				<ActivityFeed limit={8} />
-			</Card>
+			{group && (
+				<Card>
+					<div className="mb-1 flex items-center justify-between">
+						<h2 className={sectionTitle}>Latest from {group.name}</h2>
+						<Link to="/activity" className={linkClass}>
+							See all
+						</Link>
+					</div>
+					<ActivityFeed limit={8} />
+				</Card>
+			)}
 
-			{home && <Crew members={home.members} isAdmin={me?.role === "admin"} />}
+			{home && group && (
+				<Crew
+					members={home.members}
+					name={group.name}
+					groupId={group.id}
+					runs={group.role === "admin"}
+					isAdmin={me?.role === "admin"}
+				/>
+			)}
 		</div>
 	);
 }
@@ -477,11 +491,28 @@ const chipClass =
 
 // ---------- The crew ----------
 
-function Crew({ members, isAdmin }: { members: Array<Member>; isAdmin: boolean }) {
+function Crew({
+	members,
+	name,
+	groupId,
+	runs,
+	isAdmin,
+}: {
+	members: Array<Member>;
+	name: string;
+	groupId: number;
+	runs: boolean;
+	isAdmin: boolean;
+}) {
 	const waiting = members.filter((m) => !m.claimed);
 	return (
 		<Card className="space-y-3">
-			<h2 className={sectionTitle}>The crew</h2>
+			<div className="flex items-center justify-between">
+				<h2 className={sectionTitle}>{name}</h2>
+				<Link to={`/groups/${groupId}`} className={linkClass}>
+					{runs ? "Invite people" : "Group page"}
+				</Link>
+			</div>
 			<ul className="flex flex-wrap gap-2">
 				{members.map((m) => (
 					<li key={m.id}>

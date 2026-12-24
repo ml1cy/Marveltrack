@@ -25,6 +25,7 @@ import {
 	react,
 } from "../chat/service.ts";
 import type { AppEnv } from "../env.ts";
+import { groupMemberIds } from "../groups/scope.ts";
 import { background } from "../lib/background.ts";
 import { parseBody, parseId, parseQuery } from "../lib/http.ts";
 
@@ -33,19 +34,30 @@ function viewer(c: Context<AppEnv>): Viewer {
 	if (!user) {
 		throw new HTTPException(401, { message: "Sign in required" });
 	}
-	return { id: user.id, role: user.role };
+	return { id: user.id, role: user.role, groupId: c.var.group?.id ?? null, groups: c.var.groups };
 }
 
 /** Pushes an event to whoever may see the thread, after the response; never fails the request. */
-function push(c: Context<AppEnv>, event: ChatEvent, to: Array<number> | null) {
-	const work = chatHub()
-		.broadcast(JSON.stringify(event), to)
+function push(
+	c: Context<AppEnv>,
+	event: ChatEvent,
+	to: Array<number> | (() => Promise<Array<number>>),
+) {
+	const work = (typeof to === "function" ? to() : Promise.resolve(to))
+		.then((ids) => chatHub().broadcast(JSON.stringify(event), ids))
 		.catch(() => 0);
 	return background(c, work);
 }
 
+/** A message goes to the two people in a DM, or to everyone in the thread's group. */
 const pushMessage = (c: Context<AppEnv>, type: "message" | "update", message: ChatMessage) =>
-	push(c, { type, message }, audience(message.thread));
+	push(c, { type, message }, async () => {
+		const who = audience(message.thread);
+		if (!who) {
+			return [];
+		}
+		return "users" in who ? who.users : groupMemberIds(c.env.DB, who.group);
+	});
 
 export const chatRoutes = new Hono<AppEnv>()
 	.get("/chat", requireUser, async (c) => c.json<ChatInbox>(await loadInbox(c.env.DB, viewer(c))))

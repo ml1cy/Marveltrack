@@ -7,11 +7,48 @@ export class ApiError extends Error {
 	}
 }
 
+const GROUP_KEY = "mt.group";
+
+function storedGroup(): number | null {
+	try {
+		const n = Number(localStorage.getItem(GROUP_KEY));
+		return Number.isSafeInteger(n) && n > 0 ? n : null;
+	} catch {
+		return null;
+	}
+}
+
+// The friend group pages are about. Sent with every request; the server falls back to your
+// first group if it's missing or one you've left.
+let activeGroup: number | null = storedGroup();
+
+export const currentGroup = () => activeGroup;
+
+export function setCurrentGroup(id: number | null) {
+	activeGroup = id;
+	try {
+		if (id === null) {
+			localStorage.removeItem(GROUP_KEY);
+		} else {
+			localStorage.setItem(GROUP_KEY, String(id));
+		}
+	} catch {
+		// Private mode: it lasts until the tab closes.
+	}
+}
+
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+	const headers: Record<string, string> = {};
+	if (body !== undefined) {
+		headers["content-type"] = "application/json";
+	}
+	if (activeGroup !== null) {
+		headers["X-Group"] = String(activeGroup);
+	}
 	const res = await fetch(`/api${path}`, {
 		method,
 		credentials: "same-origin",
-		headers: body === undefined ? undefined : { "content-type": "application/json" },
+		headers,
 		body: body === undefined ? undefined : JSON.stringify(body),
 	});
 	const text = await res.text();

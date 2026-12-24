@@ -121,10 +121,15 @@ export async function updateProfile(
 	userId: number,
 	changes: { displayName?: string; emoji?: string },
 ): Promise<void> {
-	// Emojis tell members apart in the who's-seen-it matrix, so each one belongs to one member.
+	// Emojis tell people apart in the who's-seen-it matrix, so nobody in any of your groups can
+	// share yours. (People in different groups can.)
 	if (changes.emoji !== undefined) {
 		const taken = await d1
-			.prepare("SELECT display_name AS name FROM users WHERE emoji = ?1 AND id <> ?2")
+			.prepare(
+				`SELECT display_name AS name FROM users WHERE emoji = ?1 AND id <> ?2
+				AND id IN (SELECT gm2.user_id FROM group_members gm1
+					JOIN group_members gm2 ON gm2.group_id = gm1.group_id WHERE gm1.user_id = ?2)`,
+			)
 			.bind(changes.emoji, userId)
 			.first<{ name: string }>();
 		if (taken) {

@@ -11,6 +11,8 @@ import type {
 } from "../../shared/api.ts";
 import { itemIndex, loadCatalogRecords } from "../opinions/service.ts";
 import { QUIZ_WON } from "../social/service.ts";
+import type { Audience } from "../groups/scope.ts";
+import { audienceSql, groupMemberIds } from "../groups/scope.ts";
 import { loadLogs, loadMembers, todayUtc } from "../watch/load.ts";
 import type { MemberRecord } from "../watch/load.ts";
 import { computeStats, emptyLogs, listUnits, watchedUnitKeys } from "../watch/stats.ts";
@@ -52,14 +54,21 @@ type YearData = {
 const counts = (rows: Array<{ userId: number; n: number }>) =>
 	new Map(rows.map((r) => [r.userId, r.n]));
 
-async function loadYearData(d1: D1Database, year: number, now: number): Promise<YearData> {
+/** A year of everyone in an audience (a group, or a group plus one friend). */
+async function loadYearData(
+	d1: D1Database,
+	year: number,
+	now: number,
+	audience: Audience,
+): Promise<YearData> {
 	const today = todayUtc(now);
 	const { from, to } = yearRangeMs(year);
+	const who = (next: number) => audienceSql(audience, next);
 	const [members, catalog, logs, reviewLogs, ratings, awards, quiz, hosted, attended, sTier] =
 		await Promise.all([
-			loadMembers(d1),
+			loadMembers(d1, audience),
 			loadCatalogRecords(d1),
-			loadLogs(d1),
+			loadLogs(d1, { audience }),
 			d1
 				.prepare(
 					`SELECT * FROM (
@@ -79,22 +88,26 @@ async function loadYearData(d1: D1Database, year: number, now: number): Promise<
 						LEFT JOIN titles et ON et.id = es.title_id
 					)
 					-- Episode logs only matter in their own year; title and season logs decide first watches.
-					WHERE targetType <> 'episode' OR day IS NOT NULL`,
+					WHERE (targetType <> 'episode' OR day IS NOT NULL) AND userId IN ${who(1).sql}`,
 				)
+				.bind(...who(1).binds)
 				.all<Omit<ReviewLog, "dated"> & { dated: number; franchise: Franchise | null }>(),
 			d1
 				.prepare(
 					`SELECT user_id AS userId, target_type || ':' || target_id AS key, stars,
-						review IS NOT NULL AS reviewed, updated_at AS updatedAt FROM ratings`,
+						review IS NOT NULL AS reviewed, updated_at AS updatedAt FROM ratings
+					WHERE user_id IN ${who(1).sql}`,
 				)
+				.bind(...who(1).binds)
 				.all<Omit<ReviewRating, "reviewed"> & { reviewed: number }>(),
 			d1
 				.prepare(
 					`SELECT ub.user_id AS userId, b.key, ub.earned_at AS earnedAt FROM user_badges ub
 					JOIN badges b ON b.id = ub.badge_id
-					WHERE ub.earned_at >= ?1 AND ub.earned_at < ?2 ORDER BY ub.earned_at, b.id`,
+					WHERE ub.earned_at >= ?1 AND ub.earned_at < ?2 AND ub.user_id IN ${who(3).sql}
+					ORDER BY ub.earned_at, b.id`,
 				)
-				.bind(from, to)
+				.bind(from, to, ...who(3).binds)
 				.all<{ userId: number; key: string; earnedAt: number }>(),
 			d1
 				.prepare(
@@ -124,8 +137,9 @@ async function loadYearData(d1: D1Database, year: number, now: number): Promise<
 			d1
 				.prepare(
 					`SELECT user_id AS userId, target_type || ':' || target_id AS key FROM tier_entries
-					WHERE tier = 'S' ORDER BY user_id, position`,
+					WHERE tier = 'S' AND user_id IN ${who(1).sql} ORDER BY user_id, position`,
 				)
+				.bind(...who(1).binds)
 				.all<{ userId: number; key: string }>(),
 		]);
 
@@ -199,13 +213,16 @@ const counted = (items: Map<string, TierItem>, key: string, count: number): Arra
 
 const EMPTY_STATS: Stats = { watched: 0, total: 0, percent: 0, minutes: 0, firstWatchMinutes: 0 };
 
+/** One member's year, compared with the viewer's active group (plus the member, if a friend). */
 export async function loadYearReview(
 	d1: D1Database,
 	member: MemberRecord,
 	year: number,
+	groupId: number | null,
 	now = Date.now(),
 ): Promise<YearReview> {
-	const data = await loadYearData(d1, year, now);
+	const others = groupId === null ? [] : await groupMemberIds(d1, groupId);
+	const data = await loadYearData(d1, year, now, { ids: [...new Set([...others, member.id])] });
 	const { items } = data;
 	const w = yearWatches(data.logsByUser.get(member.id) ?? [], year);
 	const own = data.ratings.filter((r) => r.userId === member.id);
@@ -271,12 +288,14 @@ export async function loadYearReview(
 	};
 }
 
+/** A group's year. */
 export async function loadCrewReview(
 	d1: D1Database,
 	year: number,
+	groupId: number,
 	now = Date.now(),
 ): Promise<CrewYearReview> {
-	const data = await loadYearData(d1, year, now);
+	const data = await loadYearData(d1, year, now, { group: groupId });
 	const perMember = new Map<number, YearWatches>(
 		data.members.map((m) => [m.id, yearWatches(data.logsByUser.get(m.id) ?? [], year)]),
 	);

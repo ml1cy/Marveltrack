@@ -3,12 +3,15 @@
 import { HTTPException } from "hono/http-exception";
 import type { Franchise, PickKind, PickMode, PickPage } from "../../shared/api.ts";
 import { loadCatalogRecords } from "../opinions/service.ts";
+import { groupIdsSql } from "../groups/scope.ts";
 import { loadMembers } from "../watch/load.ts";
 import { pickItems } from "./pick.ts";
 import { loadItems } from "./service.ts";
 
+/** Picks for people in one group, from that group's ratings, queue and members' lists. */
 export async function loadPick(
 	d1: D1Database,
+	groupId: number,
 	opts: {
 		with: Array<number>;
 		mode: PickMode;
@@ -17,24 +20,29 @@ export async function loadPick(
 		max?: number;
 	},
 ): Promise<PickPage> {
-	const members = await loadMembers(d1);
+	const audience = { group: groupId };
+	const members = await loadMembers(d1, audience);
 	const ids = new Set(members.map((m) => m.id));
 	if (opts.with.some((id) => !ids.has(id))) {
-		throw new HTTPException(400, { message: "Pick who's watching from the crew" });
+		throw new HTTPException(400, { message: "Pick who's watching from the group" });
 	}
 	const catalog = await loadCatalogRecords(d1);
 	const [items, ratings, listed] = await Promise.all([
-		loadItems(d1, catalog),
+		loadItems(d1, audience, catalog),
 		d1
 			.prepare(
-				"SELECT user_id AS userId, target_type || ':' || target_id AS key, stars FROM ratings",
+				`SELECT user_id AS userId, target_type || ':' || target_id AS key, stars FROM ratings
+				WHERE user_id IN ${groupIdsSql("?1")}`,
 			)
+			.bind(groupId)
 			.all<{ userId: number; key: string; stars: number }>(),
 		d1
 			.prepare(
 				`SELECT l.kind, l.owner_id AS ownerId, i.target_type || ':' || i.target_id AS key
-				FROM list_items i JOIN lists l ON l.id = i.list_id`,
+				FROM list_items i JOIN lists l ON l.id = i.list_id
+				WHERE (l.kind = 'group' AND l.group_id = ?1) OR l.owner_id IN ${groupIdsSql("?1")}`,
 			)
+			.bind(groupId)
 			.all<{ kind: "group" | "personal"; ownerId: number | null; key: string }>(),
 	]);
 

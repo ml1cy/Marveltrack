@@ -269,10 +269,13 @@ export function ActivityFeed({
 	limit = 20,
 	paged = false,
 	user,
+	scope,
 }: {
 	limit?: number;
 	paged?: boolean;
 	user?: string;
+	// "friends": your friends' watches, ratings and badges, from every group.
+	scope?: "friends";
 }) {
 	const [members, setMembers] = useState<Array<Member>>([]);
 	const [events, setEvents] = useState<Array<ActivityEvent> | null>(null);
@@ -290,9 +293,12 @@ export function ActivityFeed({
 			if (user) {
 				params.set("user", user);
 			}
+			if (scope) {
+				params.set("scope", scope);
+			}
 			return api<ActivityPage>("GET", `/activity?${params.toString()}`);
 		},
-		[limit, user],
+		[limit, user, scope],
 	);
 
 	useEffect(() => {
@@ -340,7 +346,13 @@ export function ActivityFeed({
 		return <Spinner />;
 	}
 	if (events.length === 0) {
-		return <p className="text-sm text-muted">Nothing here yet. Log a watch to get things going.</p>;
+		return (
+			<p className="text-sm text-muted">
+				{scope === "friends"
+					? "Nothing from your friends yet. What they watch and rate shows up here."
+					: "Nothing here yet. Log a watch to get things going."}
+			</p>
+		);
 	}
 	return (
 		<div>

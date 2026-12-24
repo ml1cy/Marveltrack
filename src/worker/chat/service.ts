@@ -12,11 +12,20 @@ import type {
 } from "../../shared/api.ts";
 import { CHAT_PAGE } from "../../shared/api.ts";
 import { itemIndex, loadCatalogRecords, watchedKeys } from "../opinions/service.ts";
+import type { GroupCtx } from "../groups/scope.ts";
 import { loadMembers } from "../watch/load.ts";
 import type { ParsedRef } from "./rules.ts";
 import { groupReactions, parseRef, preview, threadRef } from "./rules.ts";
 
-export type Viewer = { id: number; role: Role };
+/** Who's chatting: their site role, the active group (null if none) and all their groups. */
+export type Viewer = {
+	id: number;
+	role: Role;
+	groupId: number | null;
+	groups: ReadonlyArray<Pick<GroupCtx, "id" | "role">>;
+};
+
+const groupIdsOf = (viewer: Viewer) => viewer.groups.map((g) => g.id);
 
 type MessageRow = {
 	id: number;
@@ -48,29 +57,35 @@ type Context = {
 
 /** Checks the viewer can use this thread and loads what every chat call needs. */
 async function resolve(d1: D1Database, viewer: Viewer, ref: string): Promise<Context> {
-	const parsed = parseRef(ref, viewer.id);
+	const parsed = parseRef(ref, viewer.id, viewer.groupId);
 	if (!parsed) {
 		throw notFound();
 	}
-	const [members, catalog] = await Promise.all([loadMembers(d1), loadCatalogRecords(d1)]);
+	// Names for everyone the viewer can see (group members are part of that).
+	const [members, catalog] = await Promise.all([
+		loadMembers(d1, { circle: viewer.id }),
+		loadCatalogRecords(d1),
+	]);
 	const items = itemIndex(catalog);
 	let item: TierItem | null = null;
 	let other: Member | null = null;
 	let viewerWatched = true;
 	if (parsed.kind === "item") {
-		item = items.get(parsed.thread) ?? null;
+		item = items.get(parsed.key) ?? null;
 		if (!item) {
 			throw notFound("Nothing to discuss there");
 		}
-		viewerWatched = (await watchedKeys(d1, viewer.id, catalog)).has(parsed.thread);
+		viewerWatched = (await watchedKeys(d1, viewer.id, catalog)).has(parsed.key);
 	} else if (parsed.kind === "dm") {
+		// DMs are for your circle: people in your groups and your friends. Placeholders can't sign
+		// in, so there's nobody to talk to.
 		other = members.find((m) => m.id === parsed.otherId) ?? null;
-		// Placeholders can't sign in, so there's nobody to talk to.
 		if (!other?.username) {
 			throw notFound("No member to message there");
 		}
 	}
-	const canonical = parsed.kind === "dm" ? `dm:${parsed.otherId}` : parsed.thread;
+	const canonical =
+		parsed.kind === "dm" ? `dm:${parsed.otherId}` : parsed.kind === "item" ? parsed.key : "crew";
 	return { parsed, ref: canonical, item, other, viewerWatched, members, items };
 }
 
@@ -293,7 +308,7 @@ async function visibleMessage(d1: D1Database, viewer: Viewer, id: number) {
 		.prepare(`SELECT ${MESSAGE_COLUMNS} FROM chat_messages WHERE id = ?1`)
 		.bind(id)
 		.first<MessageRow>();
-	if (!row || !threadRef(row.thread, viewer.id)) {
+	if (!row || !threadRef(row.thread, viewer.id, groupIdsOf(viewer))) {
 		throw notFound("Message not found");
 	}
 	return row;
@@ -322,7 +337,7 @@ export async function editMessage(
 		throw new HTTPException(409, { message: "That message was deleted" });
 	}
 	const spoiler =
-		threadRef(row.thread, viewer.id)?.kind === "item"
+		threadRef(row.thread, viewer.id, groupIdsOf(viewer))?.kind === "item"
 			? 0
 			: (input.spoiler ?? row.spoiler === 1)
 				? 1
@@ -340,9 +355,13 @@ export async function deleteMessage(
 	id: number,
 ): Promise<ChatMessage> {
 	const row = await visibleMessage(d1, viewer, id);
-	const isDm = threadRef(row.thread, viewer.id)?.kind === "dm";
-	// Admins can tidy the crew room and title threads; DMs belong to the two people in them.
-	if (row.userId !== viewer.id && (viewer.role !== "admin" || isDm)) {
+	const where = threadRef(row.thread, viewer.id, groupIdsOf(viewer));
+	// Site admins and the group's admins can tidy its room and discussions; DMs belong to the two
+	// people in them.
+	const runsGroup =
+		viewer.role === "admin" ||
+		viewer.groups.some((g) => g.id === where?.groupId && g.role === "admin");
+	if (row.userId !== viewer.id && (!runsGroup || where?.kind === "dm")) {
 		throw new HTTPException(403, { message: "You can only delete your own messages" });
 	}
 	if (row.deletedAt === null) {
@@ -396,8 +415,16 @@ type ThreadStat = {
 };
 
 export async function loadInbox(d1: D1Database, viewer: Viewer): Promise<ChatInbox> {
+	const groupIds = groupIdsOf(viewer);
+	// Threads of every group the viewer is in (for the per-group counts), plus their DMs.
+	const binds: Array<string | number> = [viewer.id, `dm:${viewer.id}:%`, `dm:%:${viewer.id}`];
+	const groupWhere = groupIds.flatMap((g) => {
+		binds.push(`crew:${g}`, `title:${g}:%`, `season:${g}:%`);
+		const n = binds.length;
+		return [`m.thread = ?${n - 2}`, `m.thread LIKE ?${n - 1}`, `m.thread LIKE ?${n}`];
+	});
 	const [members, catalog, { results: stats }] = await Promise.all([
-		loadMembers(d1),
+		loadMembers(d1, { circle: viewer.id }),
 		loadCatalogRecords(d1),
 		d1
 			.prepare(
@@ -407,43 +434,47 @@ export async function loadInbox(d1: D1Database, viewer: Viewer): Promise<ChatInb
 					MAX(r.user_id IS NOT NULL) AS following
 				FROM chat_messages m
 				LEFT JOIN chat_reads r ON r.thread = m.thread AND r.user_id = ?1
-				WHERE m.thread = 'crew' OR m.thread LIKE 'title:%' OR m.thread LIKE 'season:%'
-					OR m.thread LIKE ?2 OR m.thread LIKE ?3
+				WHERE m.thread LIKE ?2 OR m.thread LIKE ?3 ${groupWhere.map((w) => `OR ${w}`).join(" ")}
 				GROUP BY m.thread ORDER BY lastId DESC`,
 			)
-			.bind(viewer.id, `dm:${viewer.id}:%`, `dm:%:${viewer.id}`)
+			.bind(...binds)
 			.all<ThreadStat>(),
 	]);
 	const items = itemIndex(catalog);
 	const watched = await watchedKeys(d1, viewer.id, catalog);
+	const where = new Map(stats.map((s) => [s.thread, threadRef(s.thread, viewer.id, groupIds)]));
+	const active = stats.filter((s) => {
+		const w = where.get(s.thread);
+		return w?.kind === "dm" || (w && w.groupId === viewer.groupId);
+	});
 	const last = new Map(
 		(
 			await messagesById(
 				d1,
 				items,
-				stats.map((s) => s.lastId),
+				active.map((s) => s.lastId),
 			)
 		).map((m) => [m.thread, m]),
 	);
 	const byId = new Map(members.map((m) => [m.id, m]));
 
 	const summary = (stat: ThreadStat | undefined, thread: string): ChatThreadSummary | null => {
-		const where = threadRef(thread, viewer.id);
-		if (!where) {
+		const w = where.get(thread) ?? threadRef(thread, viewer.id, groupIds);
+		if (!w) {
 			return null;
 		}
-		const item = where.kind === "item" ? (items.get(thread) ?? null) : null;
-		const other = where.otherId === null ? null : (byId.get(where.otherId) ?? null);
-		if ((where.kind === "item" && !item) || (where.kind === "dm" && !other)) {
+		const item = w.key ? (items.get(w.key) ?? null) : null;
+		const other = w.otherId === null ? null : (byId.get(w.otherId) ?? null);
+		if ((w.kind === "item" && !item) || (w.kind === "dm" && !other)) {
 			return null;
 		}
 		const m = last.get(thread);
-		const following = where.kind !== "item" || (stat?.following ?? 0) === 1;
-		const canSee = where.kind !== "item" || watched.has(thread);
+		const following = w.kind !== "item" || (stat?.following ?? 0) === 1;
+		const canSee = w.kind !== "item" || (w.key !== null && watched.has(w.key));
 		return {
 			thread,
-			ref: where.ref,
-			kind: where.kind,
+			ref: w.ref,
+			kind: w.kind,
 			item,
 			other,
 			last: m
@@ -462,15 +493,17 @@ export async function loadInbox(d1: D1Database, viewer: Viewer): Promise<ChatInb
 		};
 	};
 
-	const crewStat = stats.find((s) => s.thread === "crew");
-	const crew = summary(crewStat, "crew");
-	if (!crew) {
-		throw new HTTPException(500, { message: "Couldn't load chat" });
-	}
+	const crewThread = viewer.groupId === null ? null : `crew:${viewer.groupId}`;
+	const crew = crewThread
+		? summary(
+				stats.find((s) => s.thread === crewThread),
+				crewThread,
+			)
+		: null;
 	const dms: Array<ChatThreadSummary> = [];
 	const threads: Array<ChatThreadSummary> = [];
-	for (const s of stats) {
-		if (s.thread === "crew") {
+	for (const s of active) {
+		if (s.thread === crewThread) {
 			continue;
 		}
 		const row = summary(s, s.thread);
@@ -480,12 +513,17 @@ export async function loadInbox(d1: D1Database, viewer: Viewer): Promise<ChatInb
 			threads.push(row);
 		}
 	}
-	// Every followed item thread, not only the 30 listed.
-	const unread =
-		crew.unread +
-		dms.reduce((n, d) => n + d.unread, 0) +
-		stats
-			.filter((s) => s.following === 1 && threadRef(s.thread, viewer.id)?.kind === "item")
-			.reduce((n, s) => n + s.unread, 0);
-	return { members, crew, dms, threads, unread };
+	// Unread per group: its room, and every followed discussion (not only the 30 listed).
+	const groups = groupIds.map((id) => ({ id, unread: 0 }));
+	for (const s of stats) {
+		const w = where.get(s.thread);
+		const counted = w?.kind === "crew" || (w?.kind === "item" && s.following === 1);
+		const g = counted ? groups.find((x) => x.id === w?.groupId) : undefined;
+		if (g) {
+			g.unread += s.unread;
+		}
+	}
+	const dmUnread = dms.reduce((n, d) => n + d.unread, 0);
+	const unread = dmUnread + groups.reduce((n, g) => n + g.unread, 0);
+	return { members, crew, dms, threads, unread, groups };
 }

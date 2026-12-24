@@ -2,7 +2,7 @@
 
 A private web app where a group of friends track which Marvel movies, shows, One-Shots and specials they've watched, rate them, rank them, and plan group watches. See [CLAUDE.md](CLAUDE.md) for the full product spec and build plan.
 
-**Status:** Phases 1–6 are done: invite links with username + password accounts, admin members & invites, import of the original list with a TMDB review screen, the catalog (grid + who's-seen-it matrix, release/timeline order, filters), title pages with watch logging, rewatches, dates and per-episode checklists, profiles with % complete and hours, half-star ratings and reviews with spoiler blur, personal and group tier lists (drag-and-drop or tap to place), a shared group queue and personal watchlists, polls, watch parties with RSVPs that log a watch for everyone who came, leaderboards (most watched, hours, badges, ratings; all time / this year / this month), emoji badges and weekly streaks, an activity feed, Discord posts via webhook with per-event toggles and party reminders, a TMDB-backed catalog that refreshes itself (posters, runtimes, new seasons and episodes, upcoming → released) with where-to-stream info, an admin catalog editor, an installable phone app (PWA), and live multiplayer trivia (1v1, 2v2… or free-for-all) with its own leaderboard, badges and Discord posts.
+**Status:** Phases 1–6 are done: invite links with username + password accounts, admin members & invites, import of the original list with a TMDB review screen, the catalog (grid + who's-seen-it matrix, release/timeline order, filters), title pages with watch logging, rewatches, dates and per-episode checklists, profiles with % complete and hours, half-star ratings and reviews with spoiler blur, personal and group tier lists (drag-and-drop or tap to place), a shared group queue and personal watchlists, polls, watch parties with RSVPs that log a watch for everyone who came, leaderboards (most watched, hours, badges, ratings; all time / this year / this month), emoji badges and weekly streaks, an activity feed, Discord posts via webhook with per-event toggles and party reminders, a TMDB-backed catalog that refreshes itself (posters, runtimes, new seasons and episodes, upcoming → released) with where-to-stream info, an admin catalog editor, an installable phone app (PWA), and live multiplayer trivia (1v1, 2v2… or free-for-all) with its own leaderboard, badges and Discord posts. Since then: a year in review, a "what should we watch?" picker, chat, and friend groups with a friends system.
 
 ## Stack
 
@@ -18,15 +18,21 @@ test/         Workers-runtime tests (Vitest + @cloudflare/vitest-plugin)
 
 ## How sign-in works
 
-- No email is involved. An admin opens **Admin**, makes an invite link for a member (or a new person), and sends it to them however they like (text, group chat).
+- No email is involved. An admin opens **Admin** (or anyone who runs a group opens that group's page), makes an invite link, and sends it however they like (text, group chat). New people who join through a group's link land in that group; someone who already has an account just joins it.
 - The link works once and lasts 7 days. Opening it asks for a username and password; after that the member signs in with those.
 - After joining, a short welcome tour lets them pick their name and emoji and tick off everything else they've already seen (**Catch up**, also reachable later from Home and the tier list). Home then shows a Get started checklist until they've tried each part of the app.
 - Forgotten password: an admin makes a **Password reset link** (one use, 24 hours). Using it signs the member out everywhere else.
 - The very first admin account is made at `/setup`, which asks for the `SETUP_CODE` secret. The page stops working once an admin has a username.
 
+## Groups and friends
+
+Everyone can be in several friend groups (up to 10). The header's group button switches between them; each group has its own queue, polls, parties, leaderboards, activity feed, group tier list, quiz lobby, picker, chat room and year in review. Watches, ratings and personal tier lists go with you everywhere. Start a group from **Groups** (you run it: invite links, adding friends, promoting other admins, its Discord channel).
+
+Friends are separate from groups: find someone by their exact username on **Friends** and send a request. Friends see each other's profiles, watches, ratings and tier lists, can message each other, show up in each other's friends feed, and can be added straight to a group (they accept). People who share no group and aren't friends can't see each other at all.
+
 ## Connecting Discord
 
-In Discord, open the channel's settings → Integrations → Webhooks → New Webhook → Copy Webhook URL. In the app, go to Admin → Discord, paste it, pick which events to post, Save, then "Send test message". Only activity after that point is posted. Review text is never sent. Party reminders go out about an hour before the start (the cron runs every 15 minutes).
+Each group posts to its own channel. In Discord, open the channel's settings → Integrations → Webhooks → New Webhook → Copy Webhook URL. In the app, open the group's page (Groups → the group), paste it under Discord, pick which events to post, Save, then "Send test message". Only activity after that point is posted. Review text is never sent. Party reminders go out about an hour before the start (the cron runs every 15 minutes).
 
 ## TMDB (posters, runtimes, episodes, where to stream)
 

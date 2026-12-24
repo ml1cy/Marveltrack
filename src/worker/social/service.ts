@@ -19,6 +19,7 @@ import { isActivityType } from "../../shared/api.ts";
 import { BADGES } from "../../shared/badges.ts";
 import { itemIndex, loadCatalogRecords, targetKey } from "../opinions/service.ts";
 import type { Catalog } from "../opinions/service.ts";
+import { groupIdsSql } from "../groups/scope.ts";
 import { loadLogs, loadMembers, todayUtc } from "../watch/load.ts";
 import { computeStats, emptyLogs, listUnits, watchedUnitKeys } from "../watch/stats.ts";
 import type { BadgeFacts } from "./rules.ts";
@@ -43,7 +44,7 @@ async function loadFacts(
 	today = todayUtc(),
 ): Promise<Facts> {
 	const [logs, rows, dayOne, parties, reviews, dated, quiz] = await Promise.all([
-		loadLogs(d1),
+		loadLogs(d1, { audience: { ids: members.map((m) => m.id) } }),
 		d1
 			.prepare(
 				`SELECT r.row_no AS rowNo, t.id AS titleId, t.kind,
@@ -180,7 +181,7 @@ export async function awardBadges(
 	const silent = !initialized;
 
 	const [members, catalog, awards] = await Promise.all([
-		loadMembers(d1),
+		loadMembers(d1, { everyone: true }),
 		loadCatalogRecords(d1),
 		loadAwards(d1),
 	]);
@@ -318,29 +319,36 @@ const byDesc =
 		return 0;
 	};
 
+/** One group's leaderboards: its members, their ratings and the group's quizzes. */
 export async function loadLeaderboards(
 	d1: D1Database,
+	groupId: number,
 	opts: { period: Period; franchise: Franchise | null },
 	today = todayUtc(),
 ): Promise<Leaderboards> {
 	const quizRange = periodMs(opts.period, today);
+	const audience = { group: groupId };
 	const [members, catalog, logs, awards, ratings, quizRows] = await Promise.all([
-		loadMembers(d1),
+		loadMembers(d1, audience),
 		loadCatalogRecords(d1),
-		loadLogs(d1),
+		loadLogs(d1, { audience }),
 		loadAwards(d1),
 		d1
-			.prepare("SELECT target_type AS targetType, target_id AS targetId, stars FROM ratings")
+			.prepare(
+				`SELECT target_type AS targetType, target_id AS targetId, stars FROM ratings
+				WHERE user_id IN ${groupIdsSql("?1")}`,
+			)
+			.bind(groupId)
 			.all<{ targetType: "title" | "season"; targetId: number; stars: number }>(),
 		d1
 			.prepare(
 				`SELECT p.user_id AS userId, COUNT(*) AS games, SUM(CASE WHEN ${QUIZ_WON} THEN 1 ELSE 0 END) AS wins,
 					SUM(p.score) AS points, MAX(p.score) AS best, SUM(p.correct) AS correct, SUM(g.rounds) AS asked
 				FROM quiz_players p JOIN quiz_games g ON g.id = p.game_id
-				WHERE g.status = 'finished' AND g.finished_at >= ?1 AND g.finished_at < ?2
+				WHERE g.status = 'finished' AND g.finished_at >= ?1 AND g.finished_at < ?2 AND g.group_id = ?3
 				GROUP BY p.user_id`,
 			)
-			.bind(quizRange?.from ?? 0, quizRange?.to ?? Number.MAX_SAFE_INTEGER)
+			.bind(quizRange?.from ?? 0, quizRange?.to ?? Number.MAX_SAFE_INTEGER, groupId)
 			.all<{
 				userId: number;
 				games: number;
@@ -561,9 +569,22 @@ type ActivityRow = {
  * Activity events, newest first (or, with `after`, oldest first: for Discord).
  * Unknown event types are skipped.
  */
+/**
+ * Whose events a feed shows.
+ * - group: the group's own events (polls, parties, quizzes, joins), its members' watches, ratings
+ *   and badges, and new releases.
+ * - user: one person's watches, ratings and badges, plus their group events in groups the viewer
+ *   is in (never another group's).
+ * - friends: the viewer's friends' watches, ratings and badges, from every group.
+ */
+export type FeedScope =
+	| { group: number }
+	| { user: number; viewerGroups: ReadonlyArray<number> }
+	| { friendsOf: number };
+
 export async function loadActivity(
 	d1: D1Database,
-	opts: { before?: number; after?: number; userId?: number; limit: number },
+	opts: { before?: number; after?: number; scope: FeedScope; limit: number },
 	catalog?: Catalog,
 ): Promise<{ events: Array<ActivityEvent>; nextBefore: number | null; lastId: number | null }> {
 	const where: Array<string> = [];
@@ -576,9 +597,25 @@ export async function loadActivity(
 		binds.push(opts.after);
 		where.push(`id > ?${binds.length}`);
 	}
-	if (opts.userId !== undefined) {
-		binds.push(opts.userId);
-		where.push(`user_id = ?${binds.length}`);
+	const scope = opts.scope;
+	if ("group" in scope) {
+		binds.push(scope.group);
+		const g = `?${binds.length}`;
+		where.push(
+			`(group_id = ${g} OR (group_id IS NULL AND (user_id IS NULL OR user_id IN ${groupIdsSql(g)})))`,
+		);
+	} else if ("user" in scope) {
+		binds.push(scope.user);
+		const groups = scope.viewerGroups.filter((id) => Number.isSafeInteger(id));
+		where.push(
+			`user_id = ?${binds.length} AND (group_id IS NULL${groups.length ? ` OR group_id IN (${groups.join(", ")})` : ""})`,
+		);
+	} else {
+		binds.push(scope.friendsOf);
+		const me = `?${binds.length}`;
+		where.push(`group_id IS NULL AND user_id IN (SELECT CASE WHEN f.user_low = ${me}
+			THEN f.user_high ELSE f.user_low END FROM friendships f
+			WHERE f.status = 'accepted' AND (f.user_low = ${me} OR f.user_high = ${me}))`);
 	}
 	binds.push(opts.limit + 1);
 	const { results } = await d1

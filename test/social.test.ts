@@ -474,7 +474,7 @@ describe("discord", () => {
 
 	type DiscordBody = { webhookUrl?: string; events: Array<string> };
 	const save = (cookie: string, body: DiscordBody) =>
-		call("PUT", "/api/admin/discord", { cookie, body });
+		call("PUT", "/api/groups/1/discord", { cookie, body });
 
 	it("is admin-only and validates the webhook", async () => {
 		expect((await save(lucas, { webhookUrl: HOOK, events: [] })).status).toBe(403);
@@ -486,7 +486,7 @@ describe("discord", () => {
 		// The token is never sent back.
 		expect(res.body).toEqual({ configured: true, webhookId: "123456", events: ["watched"] });
 		expect(
-			JSON.stringify((await call("GET", "/api/admin/discord", { cookie: admin })).body),
+			JSON.stringify((await call("GET", "/api/groups/1/discord", { cookie: admin })).body),
 		).not.toContain("abc-DEF");
 	});
 
@@ -559,16 +559,16 @@ describe("discord", () => {
 	});
 
 	it("sends a test message", async () => {
-		expect((await call("POST", "/api/admin/discord/test", { cookie: admin })).status).toBe(502);
+		expect((await call("POST", "/api/groups/1/discord/test", { cookie: admin })).status).toBe(502);
 		await save(admin, { webhookUrl: HOOK, events: [] });
-		expect((await call("POST", "/api/admin/discord/test", { cookie: admin })).status).toBe(200);
+		expect((await call("POST", "/api/groups/1/discord/test", { cookie: admin })).status).toBe(200);
 		expect(posts[0]?.body.content).toContain("connected");
 	});
 
 	it("survives Discord being unreachable", async () => {
 		await save(admin, { webhookUrl: HOOK, events: ["watched"] });
 		vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Network connection failed"));
-		const res = await call("POST", "/api/admin/discord/test", { cookie: admin });
+		const res = await call("POST", "/api/groups/1/discord/test", { cookie: admin });
 		expect(res.status).toBe(502);
 		expect(res.body.error).toContain("Discord");
 		// A watch still succeeds; the failed post is dropped, not retried.

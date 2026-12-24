@@ -29,6 +29,10 @@ Each member's year plays as a full-screen story with a shareable image, and `/re
 
 A live crew room, direct messages, and a discussion on every movie and season (blurred until you've watched it), with emoji reactions and unread badges. Party chat was left out for now; the "Live watch-party room" below would build on it.
 
+## Done: friend groups and friends
+
+Separate friend groups (each with its own queue, polls, parties, leaderboards, feed, chat, quiz lobby, picker and year in review), group admins with invite links, and friends found by exact username who can see each other, message, follow a friends feed and add each other to groups. Strangers can't see each other. The existing crew became the first group.
+
 ## Next up
 
 | Feature                              | Why                                                                                                                                                                                                                                    | Size |

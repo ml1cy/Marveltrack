@@ -56,6 +56,8 @@ export const invites = sqliteTable(
 		displayName: text("display_name"),
 		emoji: text("emoji"),
 		invitedBy: integer("invited_by").references(() => users.id, { onDelete: "set null" }),
+		// The friend group a new member joins (invites only). Existing members can use it to join too.
+		groupId: integer("group_id").references(() => groups.id, { onDelete: "cascade" }),
 		expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
 		usedAt: integer("used_at", { mode: "timestamp_ms" }),
 		revokedAt: integer("revoked_at", { mode: "timestamp_ms" }),
@@ -76,6 +78,83 @@ export const sessions = sqliteTable(
 		createdAt: createdAt(),
 	},
 	(t) => [index("sessions_user_idx").on(t.userId)],
+);
+
+// ---------- Friend groups & friends ----------
+
+// A friend group: its own queue, polls, parties, chat, feed, leaderboards and quizzes. The
+// original crew is group 1. Watches, ratings and personal tier lists belong to people, not groups.
+export const groups = sqliteTable("groups", {
+	id: integer("id").primaryKey({ autoIncrement: true }),
+	name: text("name").notNull(),
+	emoji: text("emoji").notNull().default("🍿"),
+	createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
+	createdAt: createdAt(),
+});
+
+export const groupMembers = sqliteTable(
+	"group_members",
+	{
+		groupId: integer("group_id")
+			.notNull()
+			.references(() => groups.id, { onDelete: "cascade" }),
+		userId: integer("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		// Group admins invite, add and remove people, rename the group and set its Discord webhook.
+		role: text("role", { enum: ["admin", "member"] })
+			.notNull()
+			.default("member"),
+		joinedAt: integer("joined_at", { mode: "timestamp_ms" }).notNull().default(now),
+	},
+	(t) => [
+		primaryKey({ columns: [t.groupId, t.userId] }),
+		index("group_members_user_idx").on(t.userId),
+	],
+);
+
+// A group admin asked a friend to join; waits for the friend to accept or decline.
+export const groupRequests = sqliteTable(
+	"group_requests",
+	{
+		groupId: integer("group_id")
+			.notNull()
+			.references(() => groups.id, { onDelete: "cascade" }),
+		userId: integer("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		invitedBy: integer("invited_by").references(() => users.id, { onDelete: "set null" }),
+		createdAt: createdAt(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.groupId, t.userId] }),
+		index("group_requests_user_idx").on(t.userId),
+	],
+);
+
+// One row per pair of people, lower id first. Pending until the other person accepts.
+export const friendships = sqliteTable(
+	"friendships",
+	{
+		userLow: integer("user_low")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		userHigh: integer("user_high")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		requestedBy: integer("requested_by")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		status: text("status", { enum: ["pending", "accepted"] })
+			.notNull()
+			.default("pending"),
+		createdAt: createdAt(),
+		acceptedAt: integer("accepted_at", { mode: "timestamp_ms" }),
+	},
+	(t) => [
+		primaryKey({ columns: [t.userLow, t.userHigh] }),
+		index("friendships_high_idx").on(t.userHigh),
+	],
 );
 
 // Fixed-window counters for login/setup/invite rate limiting.
@@ -215,13 +294,18 @@ export const lists = sqliteTable(
 		id: integer("id").primaryKey({ autoIncrement: true }),
 		kind: text("kind", { enum: ["group", "personal"] }).notNull(),
 		ownerId: integer("owner_id").references(() => users.id, { onDelete: "cascade" }),
+		// The friend group whose queue this is (kind 'group').
+		groupId: integer("group_id").references(() => groups.id, { onDelete: "cascade" }),
 		name: text("name").notNull(),
 	},
-	// One personal list per member, created on first use.
+	// One personal list per member, created on first use; one queue per group.
 	(t) => [
 		uniqueIndex("lists_personal_owner_idx")
 			.on(t.ownerId)
 			.where(sql`kind = 'personal'`),
+		uniqueIndex("lists_group_idx")
+			.on(t.groupId)
+			.where(sql`kind = 'group'`),
 	],
 );
 
@@ -247,6 +331,7 @@ export const listItems = sqliteTable(
 
 export const polls = sqliteTable("polls", {
 	id: integer("id").primaryKey({ autoIncrement: true }),
+	groupId: integer("group_id").references(() => groups.id, { onDelete: "cascade" }),
 	createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
 	question: text("question").notNull(),
 	closesAt: integer("closes_at", { mode: "timestamp_ms" }),
@@ -284,6 +369,7 @@ export const pollVotes = sqliteTable(
 
 export const parties = sqliteTable("parties", {
 	id: integer("id").primaryKey({ autoIncrement: true }),
+	groupId: integer("group_id").references(() => groups.id, { onDelete: "cascade" }),
 	hostId: integer("host_id").references(() => users.id, { onDelete: "set null" }),
 	targetType: text("target_type", { enum: TARGET_TYPES }).notNull(),
 	targetId: integer("target_id").notNull(),
@@ -344,6 +430,9 @@ export const activity = sqliteTable(
 	{
 		id: integer("id").primaryKey({ autoIncrement: true }),
 		userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }),
+		// Set for group events (polls, parties, quizzes, joining). Null for someone's own watches,
+		// ratings and badges, which show in every group they're in and in their friends' feeds.
+		groupId: integer("group_id").references(() => groups.id, { onDelete: "cascade" }),
 		type: text("type").notNull(),
 		targetType: text("target_type"),
 		targetId: integer("target_id"),
@@ -389,6 +478,7 @@ export const quizGames = sqliteTable(
 		id: integer("id").primaryKey({ autoIncrement: true }),
 		// Short join code; also names the game's Durable Object.
 		code: text("code").notNull().unique(),
+		groupId: integer("group_id").references(() => groups.id, { onDelete: "cascade" }),
 		hostId: integer("host_id").references(() => users.id, { onDelete: "set null" }),
 		mode: text("mode", { enum: ["teams", "ffa"] }).notNull(),
 		rounds: integer("rounds").notNull(),
@@ -482,9 +572,9 @@ export type TmdbCandidate = {
 
 // ---------- Chat ----------
 
-// One row per message. `thread` names the conversation: 'crew' (everyone), 'title:<id>' or
-// 'season:<id>' (the discussion on a movie, One-Shot, special or season), or 'dm:<a>:<b>' (two
-// members, lower id first).
+// One row per message. `thread` names the conversation: 'crew:<group>' (a group's room),
+// 'title:<group>:<id>' or 'season:<group>:<id>' (a group's discussion of a movie, One-Shot,
+// special or season), or 'dm:<a>:<b>' (two people, lower id first).
 export const chatMessages = sqliteTable(
 	"chat_messages",
 	{

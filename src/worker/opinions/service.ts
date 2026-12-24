@@ -1,4 +1,6 @@
 // Ratings, reviews and tier lists: loaders and mutations.
+import type { Audience } from "../groups/scope.ts";
+import { audienceSql } from "../groups/scope.ts";
 import { HTTPException } from "hono/http-exception";
 import type { OpinionTarget, RatingSummary, Review, Tier, TierItem } from "../../shared/api.ts";
 import { TIERS } from "../../shared/api.ts";
@@ -155,19 +157,23 @@ export async function deleteRating(
 type RatingRow = Review & OpinionTarget & { hasSpoilers: number | boolean };
 
 /** Ratings for a title and its seasons, grouped by targetKey, newest first. */
+/** Ratings and reviews of a title and its seasons by the people in an audience. */
 export async function loadTitleRatings(
 	d1: D1Database,
 	titleId: number,
+	audience: Audience,
 ): Promise<Map<string, Array<Review>>> {
+	const a = audienceSql(audience, 2);
 	const { results } = await d1
 		.prepare(
 			`SELECT user_id AS userId, target_type AS targetType, target_id AS targetId, stars, review,
 				has_spoilers AS hasSpoilers, updated_at AS updatedAt
-			FROM ratings WHERE (target_type = 'title' AND target_id = ?1)
-				OR (target_type = 'season' AND target_id IN (SELECT id FROM seasons WHERE title_id = ?1))
+			FROM ratings WHERE ((target_type = 'title' AND target_id = ?1)
+				OR (target_type = 'season' AND target_id IN (SELECT id FROM seasons WHERE title_id = ?1)))
+				AND user_id IN ${a.sql}
 			ORDER BY updated_at DESC`,
 		)
-		.bind(titleId)
+		.bind(titleId, ...a.binds)
 		.all<RatingRow>();
 	const out = new Map<string, Array<Review>>();
 	for (const r of results) {
@@ -205,12 +211,19 @@ const tierIndex = (t: Tier) => TIERS.indexOf(t);
 
 type EntryRow = OpinionTarget & { userId: number; tier: Tier; position: number };
 
-export async function loadTierEntries(d1: D1Database, userId?: number): Promise<Array<EntryRow>> {
-	const stmt = d1.prepare(
-		`SELECT user_id AS userId, target_type AS targetType, target_id AS targetId, tier, position
-		FROM tier_entries ${userId === undefined ? "" : "WHERE user_id = ?1"}`,
-	);
-	const { results } = await (userId === undefined ? stmt : stmt.bind(userId)).all<EntryRow>();
+/** Tier placements of one person, or of everyone in an audience (the group tier list). */
+export async function loadTierEntries(
+	d1: D1Database,
+	who: number | Audience,
+): Promise<Array<EntryRow>> {
+	const a = audienceSql(typeof who === "number" ? { ids: [who] } : who, 1);
+	const { results } = await d1
+		.prepare(
+			`SELECT user_id AS userId, target_type AS targetType, target_id AS targetId, tier, position
+			FROM tier_entries WHERE user_id IN ${a.sql}`,
+		)
+		.bind(...a.binds)
+		.all<EntryRow>();
 	return results.sort(
 		(a, b) =>
 			a.userId - b.userId || tierIndex(a.tier) - tierIndex(b.tier) || a.position - b.position,

@@ -34,4 +34,8 @@ export const LIMITS = {
 	invitePerIp: { limit: 30, windowMs: WINDOW },
 	// Plenty for a fast conversation; stops a stuck client or script flooding the room.
 	chatPerUser: { limit: 30, windowMs: 60_000 },
+	// Finding people by exact username and asking them to be friends: enough for real use, too few
+	// to guess through usernames.
+	friendLookupPerUser: { limit: 30, windowMs: WINDOW },
+	friendRequestPerUser: { limit: 20, windowMs: 60 * 60_000 },
 } as const;

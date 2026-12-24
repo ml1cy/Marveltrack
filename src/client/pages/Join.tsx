@@ -13,7 +13,7 @@ export function Join() {
 	const [params] = useSearchParams();
 	const token = params.get("token");
 	const navigate = useNavigate();
-	const { setMe } = useAuth();
+	const { me, loading, setMe, refreshGroups } = useAuth();
 	const [preview, setPreview] = useState<InvitePreview | null>(null);
 	const [loadError, setLoadError] = useState<string | null>(null);
 	const [username, setUsername] = useState("");
@@ -54,6 +54,20 @@ export function Join() {
 		}
 	}
 
+	async function joinGroup() {
+		setBusy(true);
+		setError(null);
+		try {
+			const r = await api<{ groupId: number }>("POST", "/auth/invite/join", { token });
+			await refreshGroups(r.groupId);
+			void navigate("/", { replace: true });
+		} catch (error_) {
+			setError(error_ instanceof Error ? error_.message : "Something went wrong");
+		} finally {
+			setBusy(false);
+		}
+	}
+
 	const problem = token ? loadError : "This link is missing its token.";
 	if (problem) {
 		return (
@@ -70,7 +84,7 @@ export function Join() {
 			</AuthShell>
 		);
 	}
-	if (!preview) {
+	if (!preview || loading) {
 		return (
 			<AuthShell>
 				<Spinner label="Checking your link" />
@@ -79,6 +93,38 @@ export function Join() {
 	}
 
 	const isReset = preview.kind === "reset";
+	// Already signed in: a group's link adds you to that group.
+	if (me && !isReset) {
+		return (
+			<AuthShell>
+				<div className="space-y-4 text-center">
+					<p className="text-5xl" aria-hidden>
+						{preview.group?.emoji ?? "🔗"}
+					</p>
+					{preview.group ? (
+						<>
+							<h2 className="text-lg font-semibold">Join {preview.group.name}?</h2>
+							<p className="text-sm text-muted">
+								You're signed in as {me.username}. Joining adds you to the group's queue, polls,
+								parties, leaderboards and chat room.
+							</p>
+							<ErrorNote error={error} />
+							<Button onClick={() => void joinGroup()} disabled={busy} className="w-full">
+								{busy ? "Joining…" : `Join ${preview.group.name}`}
+							</Button>
+						</>
+					) : (
+						<p className="text-sm text-muted">
+							This link is for someone new. You're signed in as {me.username}.
+						</p>
+					)}
+					<Link to="/" className="inline-block text-sm font-semibold text-gold underline">
+						Go home
+					</Link>
+				</div>
+			</AuthShell>
+		);
+	}
 	return (
 		<AuthShell>
 			<form onSubmit={submit} className="space-y-4">
@@ -89,10 +135,16 @@ export function Join() {
 					<h2 className="mt-2 text-lg font-semibold">
 						{isReset
 							? `Reset password for ${preview.username ?? preview.displayName}`
-							: `Welcome, ${preview.displayName}!`}
+							: preview.displayName
+								? `Welcome, ${preview.displayName}!`
+								: "Welcome!"}
 					</h2>
 					<p className="text-sm text-muted">
-						{isReset ? "Pick a new password." : "Pick a username and password to finish joining."}
+						{isReset
+							? "Pick a new password."
+							: preview.group
+								? `You're invited to ${preview.group.emoji} ${preview.group.name}. Pick a username and password to join.`
+								: "Pick a username and password to finish joining."}
 					</p>
 					{!isReset && preview.carriedOver > 0 && (
 						<p className="mt-3 rounded-lg bg-panel-2 px-3 py-2 text-sm">

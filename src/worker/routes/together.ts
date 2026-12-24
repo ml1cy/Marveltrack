@@ -14,7 +14,7 @@ import {
 	voteSchema,
 } from "../../shared/schemas.ts";
 import { loadOnboarding } from "../onboarding/service.ts";
-import { requireUser } from "../auth/session.ts";
+import { requireUser, currentUser } from "../auth/session.ts";
 import type { AppEnv } from "../env.ts";
 import { parseBody, parseId, parseQuery } from "../lib/http.ts";
 import { loadPick } from "../together/pick-load.ts";
@@ -39,35 +39,41 @@ import {
 	updateParty,
 	vote,
 } from "../together/service.ts";
-import { loadMembers } from "../watch/load.ts";
+import type { Viewer } from "../together/service.ts";
+import { activeGroup, circleAudience, groupAudience } from "../groups/scope.ts";
+import { findMember, loadMembers } from "../watch/load.ts";
 
 // Mounted at the API root (see catalog.ts): requireUser goes on each route.
 export const togetherRoutes = new Hono<AppEnv>();
 
-const viewer = (c: { var: AppEnv["Variables"] }) => {
+/** The member acting, in their active group (a 409 if they're in none). */
+const viewer = (c: { var: AppEnv["Variables"] }): Viewer => {
 	if (!c.var.user) {
 		throw new HTTPException(401, { message: "Sign in first" });
 	}
-	return c.var.user;
+	return { ...c.var.user, groupId: activeGroup(c).id, groups: c.var.groups };
 };
 
-/** Everything that can go on a list, in a poll or be watched at a party. */
+/** Everything that can go on a list, in a poll or be watched at a party, with who in the group has seen it. */
 togetherRoutes.get("/items", requireUser, async (c) =>
-	c.json({ items: sortedItems(await loadItems(c.env.DB)) }),
+	c.json({ items: sortedItems(await loadItems(c.env.DB, groupAudience(c))) }),
 );
 
 togetherRoutes.get("/pick", requireUser, async (c) =>
-	c.json<PickPage>(await loadPick(c.env.DB, parseQuery(c, pickQuerySchema))),
+	c.json<PickPage>(await loadPick(c.env.DB, activeGroup(c).id, parseQuery(c, pickQuerySchema))),
 );
 
 togetherRoutes.get("/home", requireUser, async (c) => {
 	const d1 = c.env.DB;
-	const user = viewer(c);
-	const [members, items] = await Promise.all([loadMembers(d1), loadItems(d1)]);
+	const user = currentUser(c);
+	// Home works without a group too: just your own progress and the way to start or join one.
+	const v: Viewer | null = c.var.group ? viewer(c) : null;
+	const audience = groupAudience(c);
+	const [members, items] = await Promise.all([loadMembers(d1, audience), loadItems(d1, audience)]);
 	const [queue, polls, parties, onboarding, upcoming] = await Promise.all([
-		loadQueue(d1, items),
-		loadPolls(d1, user, items, { status: "open" }),
-		loadParties(d1, user, items, { planned: true }),
+		v ? loadQueue(d1, items, v.groupId) : [],
+		v ? loadPolls(d1, v, items, { status: "open" }) : { open: [], closed: [] },
+		v ? loadParties(d1, v, items, { planned: true }) : { upcoming: [], past: [] },
 		loadOnboarding(d1, user.id),
 		d1
 			.prepare(
@@ -94,10 +100,27 @@ togetherRoutes.get("/home", requireUser, async (c) => {
 
 // ---------- Lists ----------
 
+// The group queue and the group's personal lists; with ?user=, just that person's list (anyone
+// in your circle, so friends' lists can be seen from their profile).
 togetherRoutes.get("/lists", requireUser, async (c) => {
 	const d1 = c.env.DB;
-	const [members, items] = await Promise.all([loadMembers(d1), loadItems(d1)]);
-	return c.json<Lists>({ members, ...(await loadLists(d1, members, items)) });
+	const key = c.req.query("user");
+	if (key) {
+		const member = findMember(await loadMembers(d1, circleAudience(c)), key);
+		if (!member) {
+			throw new HTTPException(404, { message: "Member not found" });
+		}
+		const audience = { ids: [member.id, currentUser(c).id] };
+		const [members, items] = await Promise.all([
+			loadMembers(d1, audience),
+			loadItems(d1, audience),
+		]);
+		return c.json<Lists>({ members, ...(await loadLists(d1, null, [member], items)) });
+	}
+	const group = activeGroup(c);
+	const audience = groupAudience(c);
+	const [members, items] = await Promise.all([loadMembers(d1, audience), loadItems(d1, audience)]);
+	return c.json<Lists>({ members, ...(await loadLists(d1, group.id, members, items)) });
 });
 
 togetherRoutes.post("/lists/items", requireUser, async (c) => {
@@ -126,8 +149,10 @@ togetherRoutes.put("/lists/:id/order", requireUser, async (c) => {
 
 togetherRoutes.get("/polls", requireUser, async (c) => {
 	const d1 = c.env.DB;
-	const [members, items] = await Promise.all([loadMembers(d1), loadItems(d1)]);
-	return c.json<Polls>({ members, ...(await loadPolls(d1, viewer(c), items)) });
+	const v = viewer(c);
+	const audience = groupAudience(c);
+	const [members, items] = await Promise.all([loadMembers(d1, audience), loadItems(d1, audience)]);
+	return c.json<Polls>({ members, ...(await loadPolls(d1, v, items)) });
 });
 
 togetherRoutes.post("/polls", requireUser, async (c) => {
@@ -160,8 +185,10 @@ togetherRoutes.delete("/polls/:id", requireUser, async (c) => {
 
 togetherRoutes.get("/parties", requireUser, async (c) => {
 	const d1 = c.env.DB;
-	const [members, items] = await Promise.all([loadMembers(d1), loadItems(d1)]);
-	return c.json<Parties>({ members, ...(await loadParties(d1, viewer(c), items)) });
+	const v = viewer(c);
+	const audience = groupAudience(c);
+	const [members, items] = await Promise.all([loadMembers(d1, audience), loadItems(d1, audience)]);
+	return c.json<Parties>({ members, ...(await loadParties(d1, v, items)) });
 });
 
 togetherRoutes.post("/parties", requireUser, async (c) => {
@@ -189,14 +216,6 @@ togetherRoutes.post("/parties/:id/cancel", requireUser, async (c) => {
 togetherRoutes.post("/parties/:id/complete", requireUser, async (c) => {
 	const body = await parseBody(c, completePartySchema);
 	c.set("touched", body.attendees);
-	const d1 = c.env.DB;
-	const members = await loadMembers(d1);
-	const result = await completeParty(
-		d1,
-		viewer(c),
-		parseId(c.req.param("id")),
-		body,
-		members.map((m) => m.id),
-	);
+	const result = await completeParty(c.env.DB, viewer(c), parseId(c.req.param("id")), body);
 	return c.json(result);
 });

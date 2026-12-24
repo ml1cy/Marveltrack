@@ -1,4 +1,4 @@
-// Posts activity to a Discord channel through an admin-configured webhook.
+// Posts each group's activity to its own Discord channel, through a webhook its admins set.
 // Never sends review text: activity payloads don't carry it, and nothing here reads ratings.
 import type {
 	ActivityEvent,
@@ -15,10 +15,11 @@ import { itemIndex, loadCatalogRecords, targetKey } from "../opinions/service.ts
 import { loadMembers } from "../watch/load.ts";
 import { loadActivity } from "./service.ts";
 
+// Settings rows are per group ('discord_webhook_url:3'); the site URL is shared.
 const KEY = {
-	url: "discord_webhook_url",
-	events: "discord_events",
-	cursor: "discord_cursor",
+	url: (g: number) => `discord_webhook_url:${g}`,
+	events: (g: number) => `discord_events:${g}`,
+	cursor: (g: number) => `discord_cursor:${g}`,
 	site: "site_url",
 } as const;
 
@@ -49,14 +50,14 @@ const isDiscordEvent = (v: unknown): v is DiscordEvent => DISCORD_EVENTS.some((e
 
 type Stored = { url: string | null; events: Array<DiscordEvent>; cursor: string; siteUrl: string };
 
-async function readSettings(d1: D1Database): Promise<Stored> {
+async function readSettings(d1: D1Database, groupId: number): Promise<Stored> {
 	const { results } = await d1
 		.prepare("SELECT key, value FROM settings WHERE key IN (?1, ?2, ?3, ?4)")
-		.bind(KEY.url, KEY.events, KEY.cursor, KEY.site)
+		.bind(KEY.url(groupId), KEY.events(groupId), KEY.cursor(groupId), KEY.site)
 		.all<{ key: string; value: string }>();
 	const get = (k: string) => results.find((r) => r.key === k)?.value ?? null;
 	let events: Array<DiscordEvent> = [...DISCORD_EVENTS];
-	const rawEvents = get(KEY.events);
+	const rawEvents = get(KEY.events(groupId));
 	if (rawEvents !== null) {
 		try {
 			const parsed: unknown = JSON.parse(rawEvents);
@@ -66,9 +67,9 @@ async function readSettings(d1: D1Database): Promise<Stored> {
 		}
 	}
 	return {
-		url: get(KEY.url),
+		url: get(KEY.url(groupId)),
 		events,
-		cursor: get(KEY.cursor) ?? "0",
+		cursor: get(KEY.cursor(groupId)) ?? "0",
 		siteUrl: get(KEY.site) ?? "",
 	};
 }
@@ -76,8 +77,11 @@ async function readSettings(d1: D1Database): Promise<Stored> {
 const webhookId = (url: string | null) =>
 	url ? (/\/webhooks\/(\d+)\//.exec(url)?.[1] ?? null) : null;
 
-export async function getDiscordSettings(d1: D1Database): Promise<DiscordSettings> {
-	const s = await readSettings(d1);
+export async function getDiscordSettings(
+	d1: D1Database,
+	groupId: number,
+): Promise<DiscordSettings> {
+	const s = await readSettings(d1, groupId);
 	return { configured: s.url !== null, webhookId: webhookId(s.url), events: s.events };
 }
 
@@ -94,23 +98,24 @@ const upsert = (d1: D1Database, key: string, value: string) =>
  */
 export async function saveDiscordSettings(
 	d1: D1Database,
+	groupId: number,
 	input: { webhookUrl?: string | null; events: Array<DiscordEvent> },
 	siteUrl: string,
 ): Promise<void> {
-	const current = await readSettings(d1);
+	const current = await readSettings(d1, groupId);
 	const statements = [
-		upsert(d1, KEY.events, JSON.stringify([...new Set(input.events)])),
+		upsert(d1, KEY.events(groupId), JSON.stringify([...new Set(input.events)])),
 		upsert(d1, KEY.site, siteUrl),
 	];
 	if (input.webhookUrl === null) {
-		statements.push(d1.prepare("DELETE FROM settings WHERE key = ?1").bind(KEY.url));
+		statements.push(d1.prepare("DELETE FROM settings WHERE key = ?1").bind(KEY.url(groupId)));
 	} else if (input.webhookUrl !== undefined && input.webhookUrl !== current.url) {
 		const latest = await d1
 			.prepare("SELECT COALESCE(MAX(id), 0) AS id FROM activity")
 			.first<{ id: number }>();
 		statements.push(
-			upsert(d1, KEY.url, input.webhookUrl),
-			upsert(d1, KEY.cursor, String(latest?.id ?? 0)),
+			upsert(d1, KEY.url(groupId), input.webhookUrl),
+			upsert(d1, KEY.cursor(groupId), String(latest?.id ?? 0)),
 		);
 	}
 	await d1.batch(statements);
@@ -273,14 +278,34 @@ async function post(url: string, embeds: Array<Embed>, fetcher: typeof fetch): P
  * overlapping flushes never post the same event twice (a failed post is dropped, not retried).
  */
 export async function flushDiscord(d1: D1Database, fetcher: typeof fetch = fetch): Promise<number> {
-	const s = await readSettings(d1);
+	let posted = 0;
+	for (const groupId of await groupsWithWebhooks(d1)) {
+		posted += await flushGroup(d1, groupId, fetcher);
+	}
+	return posted;
+}
+
+/** Groups that have a webhook set. */
+async function groupsWithWebhooks(d1: D1Database): Promise<Array<number>> {
+	const { results } = await d1
+		.prepare(
+			`SELECT CAST(substr(key, length('discord_webhook_url:') + 1) AS INTEGER) AS id
+			FROM settings WHERE key LIKE 'discord_webhook_url:%'`,
+		)
+		.all<{ id: number }>();
+	return results.map((r) => r.id).filter((id) => Number.isSafeInteger(id) && id > 0);
+}
+
+/** One group's feed (see loadActivity's group scope), posted to its channel. */
+async function flushGroup(d1: D1Database, groupId: number, fetcher: typeof fetch): Promise<number> {
+	const s = await readSettings(d1, groupId);
 	if (!s.url) {
 		return 0;
 	}
 	const catalog = await loadCatalogRecords(d1);
 	const { events, lastId } = await loadActivity(
 		d1,
-		{ after: Number(s.cursor) || 0, limit: MAX_EVENTS_PER_FLUSH },
+		{ after: Number(s.cursor) || 0, limit: MAX_EVENTS_PER_FLUSH, scope: { group: groupId } },
 		catalog,
 	);
 	if (lastId === null) {
@@ -291,13 +316,13 @@ export async function flushDiscord(d1: D1Database, fetcher: typeof fetch = fetch
 			`INSERT INTO settings (key, value) VALUES (?1, ?3)
 			ON CONFLICT (key) DO UPDATE SET value = excluded.value WHERE settings.value = ?2`,
 		)
-		.bind(KEY.cursor, s.cursor, String(lastId))
+		.bind(KEY.cursor(groupId), s.cursor, String(lastId))
 		.run();
 	if (claim.meta.changes === 0) {
 		return 0;
 	}
 	const enabled = new Set(s.events);
-	const members = new Map((await loadMembers(d1)).map((m) => [m.id, m]));
+	const members = new Map((await loadMembers(d1, { group: groupId })).map((m) => [m.id, m]));
 	const ctx = { members, siteUrl: s.siteUrl };
 	const embeds = events.filter((e) => enabled.has(e.type)).map((e) => embedFor(e, ctx));
 	if (embeds.length > 0) {
@@ -316,25 +341,43 @@ export async function sendPartyReminders(
 		.prepare(
 			`UPDATE parties SET reminded_at = ?1
 			WHERE status = 'planned' AND reminded_at IS NULL AND scheduled_at > ?1 AND scheduled_at <= ?2
-			RETURNING id, host_id AS hostId, target_type AS targetType, target_id AS targetId,
-				scheduled_at AS scheduledAt, location`,
+			RETURNING id, group_id AS groupId, host_id AS hostId, target_type AS targetType,
+				target_id AS targetId, scheduled_at AS scheduledAt, location`,
 		)
 		.bind(now, now + REMINDER_WINDOW_MS)
-		.all<{
-			id: number;
-			hostId: number | null;
-			targetType: "title" | "season";
-			targetId: number;
-			scheduledAt: number;
-			location: string | null;
-		}>();
-	const s = await readSettings(d1);
+		.all<PartyReminder>();
+	// Each group's reminders go to its own channel.
+	let posted = 0;
+	for (const [groupId, parties] of Map.groupBy(results, (p) => p.groupId ?? 0)) {
+		posted += await remindGroup(d1, groupId, parties, now, fetcher);
+	}
+	return posted;
+}
+
+type PartyReminder = {
+	id: number;
+	groupId: number | null;
+	hostId: number | null;
+	targetType: "title" | "season";
+	targetId: number;
+	scheduledAt: number;
+	location: string | null;
+};
+
+async function remindGroup(
+	d1: D1Database,
+	groupId: number,
+	results: Array<PartyReminder>,
+	now: number,
+	fetcher: typeof fetch,
+): Promise<number> {
+	const s = await readSettings(d1, groupId);
 	if (results.length === 0 || !s.url || !s.events.includes("party_reminder")) {
 		return 0;
 	}
 	const [catalog, memberList, rsvps] = await Promise.all([
 		loadCatalogRecords(d1),
-		loadMembers(d1),
+		loadMembers(d1, { group: groupId }),
 		d1
 			.prepare(
 				`SELECT party_id AS partyId, user_id AS userId FROM party_rsvps
@@ -358,8 +401,12 @@ export async function sendPartyReminders(
 }
 
 /** Sends a test message; returns whether Discord accepted it. */
-export async function sendTest(d1: D1Database, fetcher: typeof fetch = fetch): Promise<boolean> {
-	const s = await readSettings(d1);
+export async function sendTest(
+	d1: D1Database,
+	groupId: number,
+	fetcher: typeof fetch = fetch,
+): Promise<boolean> {
+	const s = await readSettings(d1, groupId);
 	if (!s.url || !DISCORD_WEBHOOK_PATTERN.test(s.url)) {
 		return false;
 	}

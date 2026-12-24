@@ -1,11 +1,13 @@
+import { useState } from "react";
 import { Link, useParams } from "react-router";
-import type { Profile as ProfileData } from "../../shared/api.ts";
+import type { FriendRelation, Member, Profile as ProfileData } from "../../shared/api.ts";
 import { BADGES } from "../../shared/badges.ts";
+import { send } from "../api.ts";
 import { useAuth } from "../auth.tsx";
 import { ReviewBanner } from "../components/ReviewBanner.tsx";
 import { ActivityFeed } from "../components/activity.tsx";
 import { ReviewText, Stars } from "../components/rating.tsx";
-import { Card, ErrorNote, Pill, Spinner } from "../components/ui.tsx";
+import { Button, Card, ErrorNote, Pill, Spinner } from "../components/ui.tsx";
 import { Poster, ProgressRing, formatDate, formatHours } from "../components/watch.tsx";
 
 const earnedDate = (ms: number) =>
@@ -15,10 +17,20 @@ import { useApi } from "../useApi.ts";
 export function Profile() {
 	const { user = "" } = useParams();
 	const { me } = useAuth();
-	const { data, error } = useApi<ProfileData>(`/users/${encodeURIComponent(user)}`);
+	const { data, error, reload } = useApi<ProfileData>(`/users/${encodeURIComponent(user)}`);
 
 	if (error) {
-		return <ErrorNote error={error} />;
+		return (
+			<div className="space-y-3">
+				<ErrorNote error={error} />
+				<p className="text-sm text-muted">
+					You can see profiles of people in your groups and your friends.{" "}
+					<Link to="/friends" className="text-gold underline">
+						Add a friend by username
+					</Link>
+				</p>
+			</div>
+		);
 	}
 	if (!data) {
 		return <Spinner />;
@@ -47,6 +59,9 @@ export function Profile() {
 						<Link to="/account" className="text-sm text-gold underline">
 							Account settings
 						</Link>
+					)}
+					{!isMe && member.username && (
+						<FriendButton member={member} relation={data.relation} onChanged={reload} />
 					)}
 				</div>
 			</header>
@@ -235,6 +250,53 @@ export function Profile() {
 					paged
 				/>
 			</Card>
+		</div>
+	);
+}
+
+/** Add, accept or show friendship from someone's profile. */
+function FriendButton({
+	member,
+	relation,
+	onChanged,
+}: {
+	member: Member;
+	relation: FriendRelation;
+	onChanged: () => void;
+}) {
+	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState<string | null>(null);
+	async function run(method: string, path: string, body?: unknown) {
+		setBusy(true);
+		setError(null);
+		try {
+			await send(method, path, body);
+			onChanged();
+		} catch (error_) {
+			setError(error_ instanceof Error ? error_.message : "Something went wrong");
+		} finally {
+			setBusy(false);
+		}
+	}
+	return (
+		<div className="mt-2 flex flex-wrap items-center gap-2">
+			{relation === "friend" && <Pill tone="green">Friends</Pill>}
+			{relation === "outgoing" && <Pill>Friend request sent</Pill>}
+			{relation === "none" && (
+				<Button
+					variant="ghost"
+					disabled={busy}
+					onClick={() => void run("POST", "/friends/requests", { username: member.username })}
+				>
+					Add friend
+				</Button>
+			)}
+			{relation === "incoming" && (
+				<Button disabled={busy} onClick={() => void run("POST", `/friends/${member.id}/accept`)}>
+					Accept friend request
+				</Button>
+			)}
+			<ErrorNote error={error} />
 		</div>
 	);
 }

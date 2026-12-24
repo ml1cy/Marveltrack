@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import type { DiscordEvent, DiscordSettings } from "../../../shared/api.ts";
-import { DISCORD_EVENTS, DISCORD_WEBHOOK_PATTERN } from "../../../shared/api.ts";
-import { api } from "../../api.ts";
-import { Button, Card, ErrorNote, Pill, Spinner, inputClass } from "../../components/ui.tsx";
+import type { DiscordEvent, DiscordSettings } from "../../shared/api.ts";
+import { DISCORD_EVENTS, DISCORD_WEBHOOK_PATTERN } from "../../shared/api.ts";
+import { api } from "../api.ts";
+import { Button, Card, ErrorNote, Pill, Spinner, inputClass } from "./ui.tsx";
 
 const EVENT_LABEL: Record<DiscordEvent, string> = {
 	watched: "Watched something",
@@ -12,7 +12,7 @@ const EVENT_LABEL: Record<DiscordEvent, string> = {
 	rated: "Rated something",
 	reviewed: "Wrote a review (never the review text)",
 	badge: "Earned a badge",
-	joined: "Joined the crew",
+	joined: "Someone joined the group",
 	party_scheduled: "Watch party planned",
 	party_completed: "Watch party wrapped up",
 	party_reminder: "Party reminder, an hour before",
@@ -22,7 +22,8 @@ const EVENT_LABEL: Record<DiscordEvent, string> = {
 	released: "Something upcoming came out",
 };
 
-export function DiscordAdmin() {
+/** A group's Discord channel: the webhook and which events post there. Group admins only. */
+export function DiscordSettingsPanel({ groupId }: { groupId: number }) {
 	const [settings, setSettings] = useState<DiscordSettings | null>(null);
 	const [events, setEvents] = useState<Array<DiscordEvent>>([]);
 	const [url, setUrl] = useState("");
@@ -31,7 +32,7 @@ export function DiscordAdmin() {
 	const [busy, setBusy] = useState(false);
 
 	useEffect(() => {
-		api<DiscordSettings>("GET", "/admin/discord")
+		api<DiscordSettings>("GET", `/groups/${groupId}/discord`)
 			.then((s) => {
 				setSettings(s);
 				setEvents(s.events);
@@ -39,7 +40,7 @@ export function DiscordAdmin() {
 			.catch((error_: unknown) =>
 				setError(error_ instanceof Error ? error_.message : "Couldn't load Discord settings"),
 			);
-	}, []);
+	}, [groupId]);
 
 	async function save(
 		body: { webhookUrl?: string | null; events: Array<DiscordEvent> },
@@ -49,7 +50,7 @@ export function DiscordAdmin() {
 		setError(null);
 		setNotice(null);
 		try {
-			const next = await api<DiscordSettings>("PUT", "/admin/discord", body);
+			const next = await api<DiscordSettings>("PUT", `/groups/${groupId}/discord`, body);
 			setSettings(next);
 			setEvents(next.events);
 			setUrl("");
@@ -76,7 +77,7 @@ export function DiscordAdmin() {
 		setError(null);
 		setNotice(null);
 		try {
-			await api("POST", "/admin/discord/test");
+			await api("POST", `/groups/${groupId}/discord/test`);
 			setNotice("Test message sent. Check the channel.");
 		} catch (error_) {
 			setError(error_ instanceof Error ? error_.message : "Couldn't send the test");
@@ -97,7 +98,7 @@ export function DiscordAdmin() {
 		<form className="space-y-4" onSubmit={onSubmit}>
 			<Card className="space-y-3">
 				<div className="flex flex-wrap items-center justify-between gap-2">
-					<h2 className="font-semibold">Webhook</h2>
+					<h3 className="font-semibold">Discord webhook</h3>
 					{settings.configured ? (
 						<Pill tone="green">connected · id {settings.webhookId}</Pill>
 					) : (
@@ -145,7 +146,7 @@ export function DiscordAdmin() {
 			</Card>
 
 			<Card className="space-y-3">
-				<h2 className="font-semibold">What to post</h2>
+				<h3 className="font-semibold">What to post</h3>
 				<ul className="grid gap-1 sm:grid-cols-2">
 					{DISCORD_EVENTS.map((ev) => (
 						<li key={ev}>

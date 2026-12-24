@@ -1,3 +1,5 @@
+import { relation } from "../friends/service.ts";
+import { circleAudience, groupAudience } from "../groups/scope.ts";
 import { Hono } from "hono";
 import { loadProviders } from "../catalog/sync.ts";
 import { HTTPException } from "hono/http-exception";
@@ -58,11 +60,13 @@ const me = (c: { var: AppEnv["Variables"] }) => {
 
 catalogRoutes.get("/catalog", requireUser, async (c) => {
 	const d1 = c.env.DB;
+	// The matrix shows the active group.
+	const audience = groupAudience(c);
 	const [members, titles, seasons, logs] = await Promise.all([
-		loadMembers(d1),
+		loadMembers(d1, audience),
 		loadTitles(d1),
 		loadSeasons(d1),
-		loadLogs(d1),
+		loadLogs(d1, { audience }),
 	]);
 	const today = todayUtc();
 	const seasonsByTitle = Map.groupBy(seasons, (s) => s.titleId);
@@ -121,11 +125,13 @@ catalogRoutes.get("/titles/:slug", requireUser, async (c) => {
 		throw new HTTPException(404, { message: "Title not found" });
 	}
 
+	// Who's seen it, ratings and reviews come from the active group.
+	const audience = groupAudience(c);
 	const [members, seasons, logs, mine, episodeRows, ratings, listed, providers] = await Promise.all(
 		[
-			loadMembers(d1),
+			loadMembers(d1, audience),
 			loadSeasons(d1, title.id),
-			loadLogs(d1, { titleId: title.id }),
+			loadLogs(d1, { titleId: title.id, audience }),
 			d1
 				.prepare(
 					`SELECT id, target_type AS targetType, target_id AS targetId, watched_on AS watchedOn, source,
@@ -148,8 +154,8 @@ catalogRoutes.get("/titles/:slug", requireUser, async (c) => {
 				)
 				.bind(title.id, user.id)
 				.all<EpisodeRow>(),
-			loadTitleRatings(d1, title.id),
-			listedForTitle(d1, user.id, title.id),
+			loadTitleRatings(d1, title.id, audience),
+			listedForTitle(d1, user.id, title.id, c.var.group?.id ?? null),
 			loadProviders(d1, title.id),
 		],
 	);
@@ -292,18 +298,20 @@ catalogRoutes.delete("/watch/:id", requireUser, async (c) => {
 catalogRoutes.get("/users/:user", requireUser, async (c) => {
 	const d1 = c.env.DB;
 	const viewerId = me(c).id;
-	const member = findMember(await loadMembers(d1), c.req.param("user"));
+	// Strangers (not in any of your groups, not your friend) are hidden: 404, as if they didn't exist.
+	const member = findMember(await loadMembers(d1, circleAudience(c)), c.req.param("user"));
 	if (!member) {
 		throw new HTTPException(404, { message: "Member not found" });
 	}
 
-	const [titles, seasons, logs, recent, imported, reviews, counts, badges] = await Promise.all([
-		loadTitles(d1),
-		loadSeasons(d1),
-		loadLogs(d1, viewerId === member.id ? { userId: member.id } : {}),
-		d1
-			.prepare(
-				`SELECT w.id, w.target_type AS targetType, t.slug, t.name, t.poster_path AS posterPath,
+	const [titles, seasons, logs, recent, imported, reviews, counts, badges, rel] = await Promise.all(
+		[
+			loadTitles(d1),
+			loadSeasons(d1),
+			loadLogs(d1, { audience: { ids: [member.id, viewerId] } }),
+			d1
+				.prepare(
+					`SELECT w.id, w.target_type AS targetType, t.slug, t.name, t.poster_path AS posterPath,
 					s.number AS seasonNumber, w.watched_on AS watchedOn, w.source, w.created_at AS createdAt
 				FROM watch_logs w
 				LEFT JOIN seasons s ON w.target_type = 'season' AND s.id = w.target_id
@@ -311,16 +319,16 @@ catalogRoutes.get("/users/:user", requireUser, async (c) => {
 				WHERE w.user_id = ?1 AND w.target_type IN ('title', 'season')
 					AND w.source NOT IN ('import', 'catch_up')
 				ORDER BY w.created_at DESC, w.id DESC LIMIT 20`,
-			)
-			.bind(member.id)
-			.all<RecentWatch>(),
-		d1
-			.prepare("SELECT COUNT(*) AS n FROM watch_logs WHERE user_id = ?1 AND source = 'import'")
-			.bind(member.id)
-			.first<{ n: number }>(),
-		d1
-			.prepare(
-				`SELECT r.target_type AS targetType, r.target_id AS targetId, r.user_id AS userId, r.stars, r.review,
+				)
+				.bind(member.id)
+				.all<RecentWatch>(),
+			d1
+				.prepare("SELECT COUNT(*) AS n FROM watch_logs WHERE user_id = ?1 AND source = 'import'")
+				.bind(member.id)
+				.first<{ n: number }>(),
+			d1
+				.prepare(
+					`SELECT r.target_type AS targetType, r.target_id AS targetId, r.user_id AS userId, r.stars, r.review,
 					r.has_spoilers AS hasSpoilers, r.updated_at AS updatedAt, t.slug, COALESCE(t.short_name, t.name) AS name,
 					s.number AS seasonNumber, t.poster_path AS posterPath
 				FROM ratings r
@@ -328,18 +336,20 @@ catalogRoutes.get("/users/:user", requireUser, async (c) => {
 				JOIN titles t ON t.id = CASE r.target_type WHEN 'title' THEN r.target_id ELSE s.title_id END
 				WHERE r.user_id = ?1 AND r.review IS NOT NULL
 				ORDER BY r.updated_at DESC LIMIT 20`,
-			)
-			.bind(member.id)
-			.all<Omit<ProfileReview, "viewerWatched" | "hasSpoilers"> & { hasSpoilers: number }>(),
-		d1
-			.prepare(
-				`SELECT (SELECT COUNT(*) FROM ratings WHERE user_id = ?1) AS ratings,
+				)
+				.bind(member.id)
+				.all<Omit<ProfileReview, "viewerWatched" | "hasSpoilers"> & { hasSpoilers: number }>(),
+			d1
+				.prepare(
+					`SELECT (SELECT COUNT(*) FROM ratings WHERE user_id = ?1) AS ratings,
 					(SELECT COUNT(*) FROM tier_entries WHERE user_id = ?1) AS tiers`,
-			)
-			.bind(member.id)
-			.first<{ ratings: number; tiers: number }>(),
-		loadMemberBadges(d1, member.id),
-	]);
+				)
+				.bind(member.id)
+				.first<{ ratings: number; tiers: number }>(),
+			loadMemberBadges(d1, member.id),
+			relation(d1, viewerId, member.id),
+		],
+	);
 
 	const units = listUnits(titles, seasons, todayUtc());
 	const titleMap = new Map(titles.map((t) => [t.id, t]));
@@ -350,6 +360,7 @@ catalogRoutes.get("/users/:user", requireUser, async (c) => {
 
 	return c.json<Profile>({
 		member,
+		relation: rel,
 		stats: computeStats(units, titleMap, seasonMap, userLogs),
 		byFranchise: FRANCHISES.map((franchise) => ({
 			franchise,

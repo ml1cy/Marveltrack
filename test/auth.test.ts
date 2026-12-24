@@ -134,6 +134,7 @@ describe("invite links", () => {
 			emoji: "🥬",
 			username: null,
 			carriedOver: 1,
+			group: null,
 		});
 
 		const res = await accept(token, "Lucas_Leaf", "lettuce-is-life");

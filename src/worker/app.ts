@@ -1,8 +1,11 @@
 import { Hono } from "hono";
 import { csrf } from "hono/csrf";
 import { HTTPException } from "hono/http-exception";
-import { loadSession, requireUser } from "./auth/session.ts";
+import { loadSession, requireUser, currentUser } from "./auth/session.ts";
 import { getDb } from "./db/client.ts";
+import { groupAudience, loadGroup } from "./groups/scope.ts";
+import { loadMembers } from "./watch/load.ts";
+import type { MeResponse } from "../shared/api.ts";
 import type { AppEnv } from "./env.ts";
 import { adminRoutes } from "./routes/admin.ts";
 import { authRoutes } from "./routes/auth.ts";
@@ -13,6 +16,7 @@ import { togetherRoutes } from "./routes/together.ts";
 import { quizRoutes } from "./routes/quiz.ts";
 import { reviewRoutes } from "./routes/review.ts";
 import { chatRoutes } from "./routes/chat.ts";
+import { groupRoutes } from "./routes/groups.ts";
 import { socialRoutes } from "./routes/social.ts";
 import { afterMutation } from "./social/after.ts";
 
@@ -25,6 +29,7 @@ app.use(async (c, next) => {
 	await next();
 });
 app.use(loadSession);
+app.use(loadGroup);
 // After a successful change: award badges it may have earned and post new activity to Discord.
 app.use(async (c, next) => {
 	await next();
@@ -47,13 +52,18 @@ app.use(async (c, next) => {
 });
 
 app.route("/auth", authRoutes);
-app.get("/me", requireUser, (c) => c.json({ user: c.var.user }));
-app.get("/members", requireUser, async (c) => {
-	const { results } = await c.env.DB.prepare(
-		"SELECT id, username, display_name AS displayName, emoji, avatar_url AS avatarUrl, role, username IS NOT NULL AS claimed FROM users ORDER BY id",
-	).all();
-	return c.json({ members: results });
+app.get("/me", requireUser, (c) => {
+	const body: MeResponse = {
+		user: currentUser(c),
+		groups: c.var.groups,
+		group: c.var.group?.id ?? null,
+	};
+	return c.json(body);
 });
+// The active group's members (just you, before you're in a group).
+app.get("/members", requireUser, async (c) =>
+	c.json({ members: await loadMembers(c.env.DB, groupAudience(c)) }),
+);
 app.route("/admin", adminRoutes);
 app.route("/", onboardingRoutes);
 app.route("/", catalogRoutes);
@@ -62,6 +72,7 @@ app.route("/", togetherRoutes);
 app.route("/", socialRoutes);
 app.route("/", reviewRoutes);
 app.route("/", chatRoutes);
+app.route("/", groupRoutes);
 app.route("/", quizRoutes);
 
 app.notFound((c) => c.json({ error: "Not found" }, 404));

@@ -41,7 +41,7 @@ function ChatTabs({ inbox }: { inbox: ChatInbox | null }) {
 			className="relative -mx-4 mb-3 flex gap-1 overflow-x-auto px-4 sm:mx-0 sm:px-0"
 		>
 			<NavLink to="/chat" end className={tab}>
-				Crew room <Count n={inbox?.crew.unread ?? 0} label="unread" />
+				Crew room <Count n={inbox?.crew?.unread ?? 0} label="unread" />
 			</NavLink>
 			<NavLink to="/chat/messages" className={tab}>
 				Messages <Count n={dms} label="unread" />

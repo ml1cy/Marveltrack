@@ -40,7 +40,7 @@ export function Account() {
 			</Heading>
 			{me?.role === "admin" && (
 				<Card className="flex flex-wrap items-center justify-between gap-3 sm:hidden">
-					<p className="text-sm text-muted">Members, the catalog and TMDB, and Discord.</p>
+					<p className="text-sm text-muted">Members, the catalog and TMDB, and quiz questions.</p>
 					<Link
 						to="/admin"
 						className="rounded-lg bg-panel-2 px-4 py-2 text-sm font-semibold hover:bg-line"
@@ -49,6 +49,21 @@ export function Account() {
 					</Link>
 				</Card>
 			)}
+			<Card className="flex flex-wrap items-center gap-2">
+				<p className="mr-auto text-sm text-muted">Your groups and friends.</p>
+				<Link
+					to="/groups"
+					className="rounded-lg bg-panel-2 px-4 py-2 text-sm font-semibold hover:bg-line"
+				>
+					👥 Groups
+				</Link>
+				<Link
+					to="/friends"
+					className="rounded-lg bg-panel-2 px-4 py-2 text-sm font-semibold hover:bg-line"
+				>
+					🤝 Friends
+				</Link>
+			</Card>
 			<Card>
 				<h2 className="mb-3 font-semibold">Name and emoji</h2>
 				<div className="max-w-sm">

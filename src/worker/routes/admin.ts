@@ -4,13 +4,13 @@ import { HTTPException } from "hono/http-exception";
 import { createInviteSchema, updateRoleSchema } from "../../shared/schemas.ts";
 import type { AdminUser, CreatedLink, NewMemberInvite } from "../../shared/api.ts";
 import { requireAdmin } from "../auth/session.ts";
+import { activeGroup } from "../groups/scope.ts";
 import type { AppEnv } from "../env.ts";
 import { randomToken, sha256Hex } from "../lib/crypto.ts";
 import { parseBody, parseId } from "../lib/http.ts";
 import { importRoutes } from "./import.ts";
 import { catalogAdminRoutes } from "./catalog-admin.ts";
 import { quizAdminRoutes } from "./quiz.ts";
-import { discordRoutes } from "./social.ts";
 
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60_000;
 export const RESET_TTL_MS = 24 * 60 * 60_000;
@@ -37,12 +37,16 @@ type InviteRow = {
 const PENDING_INVITES = `SELECT id, kind, user_id, display_name, emoji, expires_at FROM invites
 	WHERE used_at IS NULL AND revoked_at IS NULL AND expires_at > ?1 ORDER BY id DESC`;
 
-/** Creates a single-use link, revoking older live links of the same kind for the same profile. */
-async function createLink(
+/**
+ * Creates a single-use link, revoking older live links of the same kind for the same profile.
+ * Invites for new people name the group they'll join.
+ */
+export async function createLink(
 	c: Context<AppEnv>,
 	opts: {
 		kind: "invite" | "reset";
 		userId: number | null;
+		groupId?: number | null;
 		displayName?: string;
 		emoji?: string;
 		ttlMs: number;
@@ -63,8 +67,8 @@ async function createLink(
 	const expiresAt = now + opts.ttlMs;
 	const row = await db
 		.prepare(
-			`INSERT INTO invites (kind, token_hash, user_id, display_name, emoji, invited_by, expires_at)
-			 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) RETURNING id`,
+			`INSERT INTO invites (kind, token_hash, user_id, display_name, emoji, invited_by, expires_at, group_id)
+			 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) RETURNING id`,
 		)
 		.bind(
 			opts.kind,
@@ -74,6 +78,7 @@ async function createLink(
 			opts.emoji ?? null,
 			c.var.user?.id ?? null,
 			expiresAt,
+			opts.groupId ?? null,
 		)
 		.first<{ id: number }>();
 	if (!row) {
@@ -86,7 +91,6 @@ async function createLink(
 export const adminRoutes = new Hono<AppEnv>()
 	.use(requireAdmin)
 	.route("/import", importRoutes)
-	.route("/discord", discordRoutes)
 	.route("/catalog", catalogAdminRoutes)
 	.route("/quiz", quizAdminRoutes)
 
@@ -138,9 +142,12 @@ export const adminRoutes = new Hono<AppEnv>()
 				throw new HTTPException(409, { message: "That profile has already been claimed." });
 			}
 		}
+		// New people join the admin's active group; placeholders are already in theirs.
+		const groupId = body.userId === undefined ? activeGroup(c).id : null;
 		const link = await createLink(c, {
 			kind: "invite",
 			userId: body.userId ?? null,
+			groupId,
 			displayName: body.displayName,
 			emoji: body.emoji,
 			ttlMs: INVITE_TTL_MS,

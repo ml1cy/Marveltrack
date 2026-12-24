@@ -27,7 +27,12 @@ onboardingRoutes.post("/watch/catch-up", requireUser, async (c) => {
 	const { targets } = await parseBody(c, catchUpSchema);
 	const userId = viewer(c).id;
 	c.set("touched", [userId]);
-	const added = await catchUp(c.env.DB, userId, await loadItems(c.env.DB), targets);
+	const added = await catchUp(
+		c.env.DB,
+		userId,
+		await loadItems(c.env.DB, { ids: [userId] }),
+		targets,
+	);
 	return c.json({ added });
 });
 

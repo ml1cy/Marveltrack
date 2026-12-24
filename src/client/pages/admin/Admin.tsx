@@ -6,12 +6,11 @@ export function AdminLayout() {
 		{ to: "/admin", label: "Members & invites", end: true },
 		{ to: "/admin/catalog", label: "Catalog", end: false },
 		{ to: "/admin/import", label: "Import review", end: false },
-		{ to: "/admin/discord", label: "Discord", end: false },
 		{ to: "/admin/quiz", label: "Quiz", end: false },
 	];
 	return (
 		<div>
-			<Heading sub="Members, the catalog and TMDB, the original import, Discord and quiz questions.">
+			<Heading sub="Members, the catalog and TMDB, the original import and quiz questions. Each group sets up its own Discord channel on its page.">
 				Admin
 			</Heading>
 			<nav

@@ -1,4 +1,6 @@
 // D1 loaders that feed the pure rules in ./stats.ts.
+import type { Audience } from "../groups/scope.ts";
+import { audienceSql } from "../groups/scope.ts";
 import { isFranchise, isKind } from "../../shared/api.ts";
 import type { EpisodeProgress, StatSeason, StatTitle, UserLogs } from "./stats.ts";
 import { emptyLogs } from "./stats.ts";
@@ -78,36 +80,44 @@ export async function loadSeasons(
 }
 
 /**
- * Everyone's (or one user's) watch logs, aggregated for the rules in ./stats.ts.
- * Optionally restricted to one title's targets.
+ * Watch logs aggregated for the rules in ./stats.ts: one user's, an audience's (a group or a
+ * circle), or everyone's. Optionally restricted to one title's targets.
  */
 export async function loadLogs(
 	d1: D1Database,
-	opts: { userId?: number; titleId?: number } = {},
+	opts: { userId?: number; titleId?: number; audience?: Audience } = {},
 ): Promise<Map<number, UserLogs>> {
-	const userFilter = opts.userId === undefined ? "" : "AND w.user_id = ?1";
-	const titleFilterDirect =
-		opts.titleId === undefined
-			? ""
-			: `AND ((w.target_type = 'title' AND w.target_id = ?2)
-				OR (w.target_type = 'season' AND w.target_id IN (SELECT id FROM seasons WHERE title_id = ?2)))`;
-	const titleFilterEpisodes =
-		opts.titleId === undefined
-			? ""
-			: "AND e.season_id IN (SELECT id FROM seasons WHERE title_id = ?2)";
-	// Bind exactly as many values as the highest placeholder used (?1 user, ?2 title).
-	const binds =
-		opts.titleId !== undefined
-			? [opts.userId ?? null, opts.titleId]
-			: opts.userId !== undefined
-				? [opts.userId]
-				: [];
+	// Placeholders are numbered as they're added, so exactly as many values are bound as used.
+	const binds: Array<number> = [];
+	const userFilter: Array<string> = [];
+	if (opts.userId !== undefined) {
+		binds.push(opts.userId);
+		userFilter.push(`w.user_id = ?${binds.length}`);
+	}
+	if (opts.audience) {
+		const a = audienceSql(opts.audience, binds.length + 1);
+		binds.push(...a.binds);
+		userFilter.push(`w.user_id IN ${a.sql}`);
+	}
+	let titleP = "";
+	if (opts.titleId !== undefined) {
+		binds.push(opts.titleId);
+		titleP = `?${binds.length}`;
+	}
+	const users = userFilter.map((f) => `AND ${f}`).join(" ");
+	const titleFilterDirect = titleP
+		? `AND ((w.target_type = 'title' AND w.target_id = ${titleP})
+				OR (w.target_type = 'season' AND w.target_id IN (SELECT id FROM seasons WHERE title_id = ${titleP})))`
+		: "";
+	const titleFilterEpisodes = titleP
+		? `AND e.season_id IN (SELECT id FROM seasons WHERE title_id = ${titleP})`
+		: "";
 
 	const [direct, episodes] = await Promise.all([
 		d1
 			.prepare(
 				`SELECT w.user_id AS userId, w.target_type AS targetType, w.target_id AS targetId, COUNT(*) AS n
-				FROM watch_logs w WHERE w.target_type IN ('title', 'season') ${userFilter} ${titleFilterDirect}
+				FROM watch_logs w WHERE w.target_type IN ('title', 'season') ${users} ${titleFilterDirect}
 				GROUP BY w.user_id, w.target_type, w.target_id`,
 			)
 			.bind(...binds)
@@ -120,7 +130,7 @@ export async function loadLogs(
 					SELECT w.user_id AS userId, e.season_id AS seasonId, e.id, COALESCE(e.runtime_min, 0) AS runtime,
 						COUNT(*) AS n
 					FROM watch_logs w JOIN episodes e ON w.target_type = 'episode' AND e.id = w.target_id
-					WHERE 1 = 1 ${userFilter} ${titleFilterEpisodes}
+					WHERE 1 = 1 ${users} ${titleFilterEpisodes}
 					GROUP BY w.user_id, e.id
 				)
 				GROUP BY userId, seasonId`,
@@ -158,12 +168,18 @@ export type MemberRecord = {
 	claimed: boolean;
 };
 
-export async function loadMembers(d1: D1Database): Promise<Array<MemberRecord>> {
+/** The people in an audience: a group's members, someone's circle, or a list of ids. */
+export async function loadMembers(
+	d1: D1Database,
+	audience: Audience,
+): Promise<Array<MemberRecord>> {
+	const a = audienceSql(audience, 1);
 	const { results } = await d1
 		.prepare(
 			`SELECT id, username, display_name AS displayName, emoji, avatar_url AS avatarUrl, role
-			FROM users ORDER BY id`,
+			FROM users WHERE id IN ${a.sql} ORDER BY id`,
 		)
+		.bind(...a.binds)
 		.all<Omit<MemberRecord, "claimed">>();
 	return results.map((m) => ({ ...m, claimed: m.username !== null }));
 }

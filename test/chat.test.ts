@@ -14,15 +14,19 @@ import { accept, call, invite, seedCatalog, twoMembers, userIdByName } from "./h
 
 describe("chat rules", () => {
 	it("turns refs into threads and back", () => {
-		expect(parseRef("crew", 3)).toEqual({ kind: "crew", thread: "crew" });
-		expect(parseRef("title:12", 3)).toEqual({
+		expect(parseRef("crew", 3, 1)).toEqual({ kind: "crew", thread: "crew:1", groupId: 1 });
+		expect(parseRef("crew", 3, null)).toBeNull();
+		expect(parseRef("title:12", 3, 2)).toEqual({
 			kind: "item",
-			thread: "title:12",
+			thread: "title:2:12",
+			groupId: 2,
+			key: "title:12",
 			targetType: "title",
 			targetId: 12,
 		});
-		expect(parseRef("dm:7", 3)).toEqual({ kind: "dm", thread: "dm:3:7", otherId: 7 });
-		expect(parseRef("dm:2", 3)).toEqual({ kind: "dm", thread: "dm:2:3", otherId: 2 });
+		expect(parseRef("title:12", 3, null)).toBeNull();
+		expect(parseRef("dm:7", 3, 1)).toEqual({ kind: "dm", thread: "dm:3:7", otherId: 7 });
+		expect(parseRef("dm:2", 3, null)).toEqual({ kind: "dm", thread: "dm:2:3", otherId: 2 });
 		for (const bad of [
 			"dm:3",
 			"episode:4",
@@ -33,13 +37,30 @@ describe("chat rules", () => {
 			"x",
 			"dm:-1",
 		]) {
-			expect(parseRef(bad, 3)).toBeNull();
+			expect(parseRef(bad, 3, 1)).toBeNull();
 		}
-		expect(threadRef("dm:2:3", 3)).toEqual({ kind: "dm", ref: "dm:2", otherId: 2 });
-		expect(threadRef("dm:2:4", 3)).toBeNull();
-		expect(threadRef("season:5", 3)).toEqual({ kind: "item", ref: "season:5", otherId: null });
-		expect(audience("dm:2:3")).toEqual([2, 3]);
-		expect(audience("crew")).toBeNull();
+		expect(threadRef("dm:2:3", 3, [])).toEqual({
+			kind: "dm",
+			ref: "dm:2",
+			otherId: 2,
+			groupId: null,
+			key: null,
+		});
+		expect(threadRef("dm:2:4", 3, [1])).toBeNull();
+		expect(threadRef("season:1:5", 3, [1])).toEqual({
+			kind: "item",
+			ref: "season:5",
+			otherId: null,
+			groupId: 1,
+			key: "season:5",
+		});
+		// Another group's threads aren't yours.
+		expect(threadRef("season:2:5", 3, [1])).toBeNull();
+		expect(threadRef("crew:2", 3, [1])).toBeNull();
+		expect(threadRef("crew:2", 3, [1, 2])?.ref).toBe("crew");
+		expect(audience("dm:2:3")).toEqual({ users: [2, 3] });
+		expect(audience("crew:4")).toEqual({ group: 4 });
+		expect(audience("title:4:9")).toEqual({ group: 4 });
 	});
 
 	it("hides previews that would spoil", () => {
@@ -132,7 +153,7 @@ describe("chat API", () => {
 		const first = await post(lucas, "crew", { body: "  Movie night Friday?  " });
 		expect(first.status).toBe(201);
 		expect(first.body.message).toMatchObject({
-			thread: "crew",
+			thread: "crew:1",
 			userId: lucasId,
 			body: "Movie night Friday?",
 			spoiler: false,
@@ -196,7 +217,7 @@ describe("chat API", () => {
 	it("pages back through history", async () => {
 		const stmts = Array.from({ length: 55 }, (_, i) =>
 			env.DB.prepare(
-				"INSERT INTO chat_messages (thread, user_id, body) VALUES ('crew', ?1, ?2)",
+				"INSERT INTO chat_messages (thread, user_id, body) VALUES ('crew:1', ?1, ?2)",
 			).bind(lucasId, `m${i}`),
 		);
 		await env.DB.batch(stmts);
@@ -318,7 +339,7 @@ describe("chat API", () => {
 			cookie: lucas,
 			body: { lastId: 1e9 },
 		});
-		expect(read.body).toEqual({ thread: "crew", lastReadId: lastId });
+		expect(read.body).toEqual({ thread: "crew:1", lastReadId: lastId });
 		await call("PUT", `/api/chat/threads/title:${fx.ironMan}/follow`, { cookie: lucas });
 		await post(admin, `title:${fx.ironMan}`, { body: "more" });
 
@@ -364,7 +385,7 @@ describe("chat API", () => {
 		await post(admin, "crew", { body: "everyone" });
 		for (const s of [l, c, a]) {
 			const e = await until(s, (x) => x.type === "message" && x.message.body === "everyone");
-			expect(e).toMatchObject({ type: "message", message: { thread: "crew", userId: adminId } });
+			expect(e).toMatchObject({ type: "message", message: { thread: "crew:1", userId: adminId } });
 		}
 
 		const dm = await post(admin, `dm:${lucasId}`, { body: "just you" });
@@ -385,7 +406,7 @@ describe("chat API", () => {
 
 		// Give stray deliveries a moment, then check Chuck saw nothing private.
 		await sleep(50);
-		expect(c.events.some((x) => x.type !== "message" || x.message.thread !== "crew")).toBe(false);
+		expect(c.events.some((x) => x.type !== "message" || x.message.thread !== "crew:1")).toBe(false);
 		expect(a.events.some((x) => x.type === "read")).toBe(false);
 	});
 });

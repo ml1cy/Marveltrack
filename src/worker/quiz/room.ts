@@ -416,7 +416,7 @@ export class QuizRoom extends DurableObject<Env> {
 		}
 		this.busy = true;
 		try {
-			const data = await loadQuizData(this.env.DB, now);
+			const data = await loadQuizData(this.env.DB, room.groupId ?? 1, now);
 			const questions = buildQuestions(data, room.sources, room.rounds);
 			if (questions.length === 0) {
 				throw new RoomError("There aren't any questions for these categories yet");
@@ -444,7 +444,7 @@ export class QuizRoom extends DurableObject<Env> {
 		}
 		this.busy = true;
 		try {
-			const next = await createGame(this.env.DB, room.hostId, {
+			const next = await createGame(this.env.DB, room.hostId, room.groupId ?? 1, {
 				mode: room.mode,
 				rounds: room.rounds,
 				seconds: room.seconds,

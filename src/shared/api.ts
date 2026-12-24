@@ -37,6 +37,8 @@ export type InvitePreview = {
 	username: string | null;
 	// Invites to a placeholder profile: watches already on it from the original list.
 	carriedOver: number;
+	// The friend group the link joins (invites only).
+	group: { id: number; name: string; emoji: string } | null;
 };
 
 export type CreatedLink = { id: number; link: string; expiresAt: number };
@@ -218,6 +220,8 @@ export type RecentWatch = {
 
 export type Profile = {
 	member: Member;
+	// How the viewer and this member are connected, for the friend button.
+	relation: FriendRelation;
 	stats: Stats;
 	byFranchise: Array<Stats & { franchise: Franchise }>;
 	recent: Array<RecentWatch>;
@@ -325,7 +329,8 @@ export type ListView = {
 	items: Array<ListItem>;
 };
 
-export type Lists = { members: Array<Member>; group: ListView; personal: Array<ListView> };
+// group is null when only one person's list was asked for (GET /api/lists?user=).
+export type Lists = { members: Array<Member>; group: ListView | null; personal: Array<ListView> };
 
 /** Whether a target is on the group queue / the viewer's own list (title page buttons). */
 export type Listed = { group: number | null; mine: number | null };
@@ -749,12 +754,17 @@ export type ChatThreadSummary = {
 };
 
 export type ChatInbox = {
+	// Everyone the viewer can see (their groups and friends): names, and who they can message.
 	members: Array<Member>;
-	crew: ChatThreadSummary;
+	// The active group's room; null when the viewer is in no group.
+	crew: ChatThreadSummary | null;
 	dms: Array<ChatThreadSummary>;
-	// Item threads with messages, most recent first.
+	// The active group's discussions with messages, most recent first.
 	threads: Array<ChatThreadSummary>;
+	// Everything unread: DMs plus every group's room and followed discussions.
 	unread: number;
+	// Unread per group, for the group switcher.
+	groups: Array<{ id: number; unread: number }>;
 };
 
 // Sent over /api/chat/ws.
@@ -762,3 +772,73 @@ export type ChatEvent =
 	| { type: "message"; message: ChatMessage }
 	| { type: "update"; message: ChatMessage }
 	| { type: "read"; thread: string; lastReadId: number };
+
+// ---------- Friend groups & friends ----------
+
+export type GroupRole = "admin" | "member";
+
+/** One of the viewer's groups, as the header switcher lists them. */
+export type MyGroup = { id: number; name: string; emoji: string; role: GroupRole };
+
+/** GET /api/me: who's signed in, their groups and which one this request was about. */
+export type MeResponse = { user: Me; groups: Array<MyGroup>; group: number | null };
+
+export const GROUP_NAME_MAX = 40;
+// Groups one member can be in, and people one group can hold (keeps pages and quizzes sane).
+export const GROUP_LIMIT = 10;
+export const GROUP_SIZE_MAX = 30;
+
+/** A member of a group, with their place in it. */
+export type GroupMember = Member & { groupRole: GroupRole; joinedAt: number };
+
+export type GroupInviteLink = {
+	id: number;
+	displayName: string | null;
+	emoji: string | null;
+	expiresAt: number;
+};
+
+/** GET /api/groups/:id */
+export type GroupDetail = {
+	group: { id: number; name: string; emoji: string; createdAt: number };
+	// The viewer's role; site admins who aren't members see the page as "admin" too.
+	role: GroupRole;
+	member: boolean;
+	members: Array<GroupMember>;
+	// Admins only (empty for everyone else).
+	invites: Array<GroupInviteLink>;
+	pending: Array<Member>;
+	// Admins only: friends who could be added.
+	friendsToAdd: Array<Member>;
+};
+
+/** A group asked the viewer to join. */
+export type GroupRequest = {
+	group: { id: number; name: string; emoji: string; members: number };
+	invitedBy: Member | null;
+	createdAt: number;
+};
+
+/** GET /api/groups */
+export type GroupsPage = {
+	groups: Array<MyGroup & { members: number }>;
+	requests: Array<GroupRequest>;
+};
+
+export type FriendRelation = "self" | "friend" | "incoming" | "outgoing" | "none";
+
+export type Friend = Member & { since: number };
+
+/** GET /api/friends */
+export type FriendsPage = {
+	friends: Array<Friend>;
+	// Asked to be your friend / you asked them.
+	incoming: Array<Friend>;
+	outgoing: Array<Friend>;
+};
+
+/** GET /api/friends/find: someone found by exact username, with only what a stranger may see. */
+export type FoundPerson = {
+	person: { id: number; username: string; displayName: string; emoji: string } | null;
+	relation: FriendRelation;
+};

@@ -5,6 +5,7 @@ import { newQuizSchema, quizQuestionSchema } from "../../shared/schemas.ts";
 import { requireUser } from "../auth/session.ts";
 import type { AppEnv } from "../env.ts";
 import { parseBody, parseId } from "../lib/http.ts";
+import { activeGroup } from "../groups/scope.ts";
 import { MEMBER_HEADER } from "../quiz/room.ts";
 import {
 	createGame,
@@ -30,7 +31,9 @@ function gameCode(raw: string | undefined): string {
 
 // Mounted at the API root (see catalog.ts): requireUser goes on each route.
 export const quizRoutes = new Hono<AppEnv>()
-	.get("/quiz", requireUser, async (c) => c.json<QuizHub>(await loadHub(c.env.DB)))
+	.get("/quiz", requireUser, async (c) =>
+		c.json<QuizHub>(await loadHub(c.env.DB, activeGroup(c).id)),
+	)
 
 	.post("/quiz/games", requireUser, async (c) => {
 		const body = await parseBody(c, newQuizSchema);
@@ -38,13 +41,14 @@ export const quizRoutes = new Hono<AppEnv>()
 		if (!user) {
 			throw new HTTPException(401, { message: "Sign in required" });
 		}
-		const game = await createGame(c.env.DB, user.id, body);
+		const game = await createGame(c.env.DB, user.id, activeGroup(c).id, body);
 		return c.json({ code: game.code }, 201);
 	})
 
 	.get("/quiz/games/:code", requireUser, async (c) => {
 		const view = await loadGameView(c.env.DB, gameCode(c.req.param("code")));
-		if (!view) {
+		// Games belong to a group: anyone outside it gets 404.
+		if (!view || !c.var.groups.some((g) => g.id === view.groupId)) {
 			throw new HTTPException(404, { message: "Game not found" });
 		}
 		return c.json<QuizGameView>(view);
@@ -66,7 +70,7 @@ export const quizRoutes = new Hono<AppEnv>()
 		}
 		const code = gameCode(c.req.param("code"));
 		const game = await loadGame(c.env.DB, code);
-		if (!game || game.status === "abandoned") {
+		if (!game || game.status === "abandoned" || !c.var.groups.some((g) => g.id === game.groupId)) {
 			throw new HTTPException(404, { message: "Game not found" });
 		}
 		// Encoded: header values must be ASCII, and names and emoji aren't.

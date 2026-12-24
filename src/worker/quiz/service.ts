@@ -12,6 +12,7 @@ import type {
 } from "../../shared/quiz.ts";
 import { QUIZ_SOURCES, isQuizMode, isQuizSource } from "../../shared/quiz.ts";
 import { itemIndex, loadCatalogRecords } from "../opinions/service.ts";
+import { groupIdsSql } from "../groups/scope.ts";
 import { loadLogs, loadMembers, todayUtc } from "../watch/load.ts";
 import {
 	computeStats,
@@ -37,6 +38,9 @@ export type GameSettings = {
 export type RoomInit = GameSettings & {
 	gameId: number;
 	code: string;
+	// The friend group the game belongs to (its crew questions are about that group). Rooms made
+	// before groups existed have none: they're the original crew's, group 1.
+	groupId?: number;
 	hostId: number;
 	createdAt: number;
 };
@@ -68,14 +72,19 @@ function parseJson<T>(schema: z.ZodType<T>, raw: string | null): T | null {
 	}
 }
 
-/** A snapshot of the catalog and the crew's history for the question generators. */
-export async function loadQuizData(d1: D1Database, now = Date.now()): Promise<QuizData> {
+/** A snapshot of the catalog and one group's history for the question generators. */
+export async function loadQuizData(
+	d1: D1Database,
+	groupId: number,
+	now = Date.now(),
+): Promise<QuizData> {
 	const today = todayUtc(now);
+	const audience = { group: groupId };
 	const [catalog, members, logs, extra, seasonRows, ratingRows, custom, recent] = await Promise.all(
 		[
 			loadCatalogRecords(d1),
-			loadMembers(d1),
-			loadLogs(d1),
+			loadMembers(d1, audience),
+			loadLogs(d1, { audience }),
 			d1
 				.prepare(`SELECT id, "cast" FROM titles WHERE "cast" IS NOT NULL`)
 				.all<{ id: number; cast: string }>(),
@@ -84,8 +93,10 @@ export async function loadQuizData(d1: D1Database, now = Date.now()): Promise<Qu
 				.all<{ id: number; episodeCount: number | null }>(),
 			d1
 				.prepare(
-					"SELECT user_id AS userId, target_type AS targetType, target_id AS targetId, stars FROM ratings",
+					`SELECT user_id AS userId, target_type AS targetType, target_id AS targetId, stars FROM ratings
+					WHERE user_id IN ${groupIdsSql("?1")}`,
 				)
+				.bind(groupId)
 				.all<{ userId: number; targetType: string; targetId: number; stars: number }>(),
 			d1
 				.prepare("SELECT id, prompt, choices, explanation FROM quiz_questions WHERE active = 1")
@@ -93,9 +104,10 @@ export async function loadQuizData(d1: D1Database, now = Date.now()): Promise<Qu
 			d1
 				.prepare(
 					`SELECT question_keys AS questionKeys FROM quiz_games
-				WHERE status = 'finished' AND question_keys IS NOT NULL ORDER BY finished_at DESC LIMIT ?1`,
+				WHERE status = 'finished' AND question_keys IS NOT NULL AND group_id = ?2
+				ORDER BY finished_at DESC LIMIT ?1`,
 				)
-				.bind(RECENT_GAMES)
+				.bind(RECENT_GAMES, groupId)
 				.all<{ questionKeys: string }>(),
 		],
 	);
@@ -188,6 +200,7 @@ export async function loadQuizData(d1: D1Database, now = Date.now()): Promise<Qu
 type GameRow = {
 	id: number;
 	code: string;
+	groupId: number | null;
 	hostId: number | null;
 	mode: string;
 	rounds: number;
@@ -201,7 +214,7 @@ type GameRow = {
 	finishedAt: number | null;
 };
 
-const GAME_COLUMNS = `id, code, host_id AS hostId, mode, rounds, seconds, sources, status,
+const GAME_COLUMNS = `id, code, group_id AS groupId, host_id AS hostId, mode, rounds, seconds, sources, status,
 	team_scores AS teamScores, winning_team AS winningTeam, created_at AS createdAt,
 	started_at AS startedAt, finished_at AS finishedAt`;
 
@@ -216,6 +229,7 @@ export async function loadGame(d1: D1Database, code: string): Promise<GameRow | 
 export async function createGame(
 	d1: D1Database,
 	hostId: number,
+	groupId: number,
 	settings: GameSettings,
 	now = Date.now(),
 	random: Random = Math.random,
@@ -224,8 +238,8 @@ export async function createGame(
 		const code = gameCode(random);
 		const row = await d1
 			.prepare(
-				`INSERT INTO quiz_games (code, host_id, mode, rounds, seconds, sources, created_at)
-				VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT (code) DO NOTHING RETURNING id`,
+				`INSERT INTO quiz_games (code, host_id, mode, rounds, seconds, sources, created_at, group_id)
+				VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT (code) DO NOTHING RETURNING id`,
 			)
 			.bind(
 				code,
@@ -235,10 +249,18 @@ export async function createGame(
 				settings.seconds,
 				JSON.stringify(settings.sources),
 				now,
+				groupId,
 			)
 			.first<{ id: number }>();
 		if (row) {
-			const init: RoomInit = { ...settings, gameId: row.id, code, hostId, createdAt: now };
+			const init: RoomInit = {
+				...settings,
+				gameId: row.id,
+				code,
+				hostId,
+				groupId,
+				createdAt: now,
+			};
 			await quizRoom(code).init(init);
 			return init;
 		}
@@ -380,8 +402,9 @@ export async function saveResults(
 		),
 		d1
 			.prepare(
-				`INSERT INTO activity (user_id, type, payload, created_at)
-				SELECT ?2, 'quiz_finished', ?3, ?4 WHERE EXISTS (SELECT 1 FROM quiz_games WHERE id = ?1 AND status = 'finished' AND finished_at = ?4)`,
+				`INSERT INTO activity (user_id, group_id, type, payload, created_at)
+				SELECT ?2, (SELECT group_id FROM quiz_games WHERE id = ?1), 'quiz_finished', ?3, ?4
+				WHERE EXISTS (SELECT 1 FROM quiz_games WHERE id = ?1 AND status = 'finished' AND finished_at = ?4)`,
 			)
 			.bind(game.gameId, top?.userId ?? null, JSON.stringify(payload), now),
 	]);
@@ -396,23 +419,26 @@ function asMode(raw: string): QuizMode {
 	return isQuizMode(raw) ? raw : "ffa";
 }
 
-export async function loadHub(d1: D1Database, now = Date.now()): Promise<QuizHub> {
+/** One group's open games and recent results. */
+export async function loadHub(d1: D1Database, groupId: number, now = Date.now()): Promise<QuizHub> {
 	const [open, finished, data, members] = await Promise.all([
 		d1
 			.prepare(
 				`SELECT ${GAME_COLUMNS} FROM quiz_games
-				WHERE (status = 'lobby' AND created_at > ?1) OR (status = 'playing' AND started_at > ?2)
+				WHERE group_id = ?3 AND ((status = 'lobby' AND created_at > ?1) OR (status = 'playing' AND started_at > ?2))
 				ORDER BY created_at DESC LIMIT 20`,
 			)
-			.bind(now - LOBBY_MAX_AGE_MS, now - LIVE_MAX_AGE_MS)
+			.bind(now - LOBBY_MAX_AGE_MS, now - LIVE_MAX_AGE_MS, groupId)
 			.all<GameRow>(),
 		d1
 			.prepare(
-				`SELECT ${GAME_COLUMNS} FROM quiz_games WHERE status = 'finished' ORDER BY finished_at DESC LIMIT 10`,
+				`SELECT ${GAME_COLUMNS} FROM quiz_games WHERE status = 'finished' AND group_id = ?1
+				ORDER BY finished_at DESC LIMIT 10`,
 			)
+			.bind(groupId)
 			.all<GameRow>(),
-		loadQuizData(d1, now),
-		loadMembers(d1),
+		loadQuizData(d1, groupId, now),
+		loadMembers(d1, { group: groupId }),
 	]);
 	const ids = [...open.results, ...finished.results].map((g) => g.id);
 	const players =
@@ -498,6 +524,7 @@ export async function loadGameView(d1: D1Database, code: string) {
 		.all<{ userId: number; team: number | null; score: number; place: number | null }>();
 	return {
 		code: g.code,
+		groupId: g.groupId,
 		status: g.status,
 		mode: asMode(g.mode),
 		rounds: g.rounds,

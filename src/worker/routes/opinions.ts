@@ -1,3 +1,4 @@
+import { activeGroup, circleAudience } from "../groups/scope.ts";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { GroupTierList, TierList } from "../../shared/api.ts";
@@ -49,10 +50,12 @@ opinionRoutes.put("/tiers", requireUser, async (c) => {
 
 opinionRoutes.get("/group-tiers", requireUser, async (c) => {
 	const d1 = c.env.DB;
+	// The active group's tier list.
+	const audience = { group: activeGroup(c).id };
 	const [members, catalog, entries] = await Promise.all([
-		loadMembers(d1),
+		loadMembers(d1, audience),
 		loadCatalogRecords(d1),
-		loadTierEntries(d1),
+		loadTierEntries(d1, audience),
 	]);
 	const items = itemIndex(catalog);
 	return c.json<GroupTierList>({
@@ -67,7 +70,8 @@ opinionRoutes.get("/group-tiers", requireUser, async (c) => {
 
 opinionRoutes.get("/tiers/:user", requireUser, async (c) => {
 	const d1 = c.env.DB;
-	const member = findMember(await loadMembers(d1), c.req.param("user"));
+	// Anyone in your circle; strangers are 404.
+	const member = findMember(await loadMembers(d1, circleAudience(c)), c.req.param("user"));
 	if (!member) {
 		throw new HTTPException(404, { message: "Member not found" });
 	}
