@@ -3,6 +3,8 @@
 import { z } from "zod";
 import {
 	CATCH_UP_MAX,
+	CHAT_MESSAGE_MAX,
+	CHAT_REACTIONS,
 	DISCORD_EVENTS,
 	DISCORD_WEBHOOK_PATTERN,
 	NOTE_MAX,
@@ -318,3 +320,31 @@ export const pickQuerySchema = z.object({
 		.optional(),
 	max: z.coerce.number().int().min(30).max(1200).optional(),
 });
+
+const chatItemSchema = z.object({
+	targetType: z.enum(["title", "season"]),
+	targetId: z.number().int().positive(),
+});
+
+export const chatPostSchema = z
+	.object({
+		body: z.string().trim().max(CHAT_MESSAGE_MAX, `At most ${CHAT_MESSAGE_MAX} characters`),
+		spoiler: z.boolean().optional(),
+		item: chatItemSchema.nullable().optional(),
+	})
+	.refine((m) => m.body.length > 0 || m.item, { message: "Write something", path: ["body"] });
+
+export const chatEditSchema = z.object({
+	body: z
+		.string()
+		.trim()
+		.min(1, "Write something")
+		.max(CHAT_MESSAGE_MAX, `At most ${CHAT_MESSAGE_MAX} characters`),
+	spoiler: z.boolean().optional(),
+});
+
+export const chatReactSchema = z.object({ emoji: z.enum(CHAT_REACTIONS), on: z.boolean() });
+
+export const chatReadSchema = z.object({ lastId: z.number().int().nonnegative() });
+
+export const chatPageSchema = z.object({ before: z.coerce.number().int().positive().optional() });

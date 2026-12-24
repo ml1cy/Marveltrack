@@ -1,5 +1,5 @@
 import { WhereToWatch } from "../components/providers.tsx";
-import { useState } from "react";
+import { Suspense, lazy, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import type {
@@ -28,6 +28,11 @@ import {
 	year,
 } from "../components/watch.tsx";
 import { useApi } from "../useApi.ts";
+
+// The chat code loads only when a title page is opened.
+const Discussion = lazy(async () => ({
+	default: (await import("../chat/Discussion.tsx")).Discussion,
+}));
 
 type Actions = {
 	busy: boolean;
@@ -191,6 +196,20 @@ export function TitlePage() {
 						/>
 					))
 				))}
+
+			{released && (
+				<Suspense fallback={<Spinner label="Loading the discussion" />}>
+					<Discussion
+						titleId={title.id}
+						name={title.shortName ?? title.name}
+						seasons={
+							title.kind === "show"
+								? data.seasons.map((s) => ({ id: s.id, number: s.number, released: s.released }))
+								: null
+						}
+					/>
+				</Suspense>
+			)}
 
 			{data.listed && (
 				<Card className="space-y-2">

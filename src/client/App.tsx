@@ -21,6 +21,7 @@ const tiers = () => import("./pages/Tiers.tsx");
 const lists = () => import("./pages/Lists.tsx");
 const admin = () => import("./pages/admin/Admin.tsx");
 const quiz = () => import("./pages/Quiz.tsx");
+const chat = () => import("./pages/Chat.tsx");
 const catchUp = () => import("./pages/CatchUp.tsx");
 const review = () => import("./pages/Review.tsx");
 
@@ -101,6 +102,17 @@ const router = createBrowserRouter([
 					{ path: "activity", element: <ActivityPage /> },
 					{ path: "quiz", lazy: async () => ({ Component: (await quiz()).QuizHubPage }) },
 					{ path: "quiz/:code", lazy: async () => ({ Component: (await quiz()).QuizGamePage }) },
+					{ path: "chat", lazy: async () => ({ Component: (await chat()).CrewRoomPage }) },
+					{ path: "chat/messages", lazy: async () => ({ Component: (await chat()).MessagesPage }) },
+					{
+						path: "chat/messages/:user",
+						lazy: async () => ({ Component: (await chat()).DirectMessagePage }),
+					},
+					{
+						path: "chat/threads",
+						lazy: async () => ({ Component: (await chat()).DiscussionsPage }),
+					},
+					{ path: "chat/t/:ref", lazy: async () => ({ Component: (await chat()).ItemThreadPage }) },
 					{ path: "catch-up", lazy: async () => ({ Component: (await catchUp()).CatchUpPage }) },
 					{ path: "review/:year", lazy: async () => ({ Component: (await review()).CrewYear }) },
 					{ path: "account", element: <Account /> },

@@ -1,4 +1,5 @@
 import app from "./app.ts";
+export { ChatHub } from "./chat/hub.ts";
 export { QuizRoom } from "./quiz/room.ts";
 import { CRON_SYNC_BATCH, flipReleased, syncDue } from "./catalog/sync.ts";
 import { Tmdb } from "./import/tmdb.ts";

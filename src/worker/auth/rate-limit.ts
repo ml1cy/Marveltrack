@@ -32,4 +32,6 @@ export const LIMITS = {
 	loginPerIp: { limit: 30, windowMs: WINDOW },
 	setupPerIp: { limit: 10, windowMs: WINDOW },
 	invitePerIp: { limit: 30, windowMs: WINDOW },
+	// Plenty for a fast conversation; stops a stuck client or script flooding the room.
+	chatPerUser: { limit: 30, windowMs: 60_000 },
 } as const;

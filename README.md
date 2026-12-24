@@ -41,6 +41,16 @@ Admin → Catalog is also where you add a new title (search TMDB, pick franchise
 
 Every profile links to that member's year in review: a page-by-page story of what they logged, rated, earned and won, ending in an image to share in the group chat. `/review/<year>` has the crew's awards. During December and January it's also on Home. A watch counts toward a year when it's dated in that year, or was logged by hand during it with no date; the imported list and Catch up count as history, not as that year's watching.
 
+## Chat
+
+The 💬 button in the header opens chat, with a count of anything unread.
+
+- **Crew room:** one conversation for everyone. Share a movie or season card with 🎬, and tap 🙈 to blur a spoiler until people tap it.
+- **Messages:** direct messages between two members. Only those two can see them; not even an admin can delete someone else's DM.
+- **Discussions:** every movie, One-Shot, special and season page has its own thread. It stays blurred for anyone who hasn't logged it yet. Posting in one, or tapping Follow, makes its new messages count toward unread.
+
+Tap ⋯ on a message to react, edit or delete it. Admins can delete messages in the crew room and discussions. Messages arrive live; if the connection drops, the app reconnects and catches up on its own.
+
 ## What should we watch?
 
 Lists → Pick (or "What should we watch?" on Home). Tick who's watching and it ranks what's new to the most of you, nudged by the crew's ratings, the group queue and your own lists, and warns when a season would lose someone who missed the one before. Switch to Rewatch for things you've all seen, ranked by your own ratings. "Surprise me" spins through the best few; ticked picks become a poll in one tap, and any pick can become a party or join the queue.

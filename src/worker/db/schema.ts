@@ -479,3 +479,60 @@ export type TmdbCandidate = {
 	overview: string;
 	score: number;
 };
+
+// ---------- Chat ----------
+
+// One row per message. `thread` names the conversation: 'crew' (everyone), 'title:<id>' or
+// 'season:<id>' (the discussion on a movie, One-Shot, special or season), or 'dm:<a>:<b>' (two
+// members, lower id first).
+export const chatMessages = sqliteTable(
+	"chat_messages",
+	{
+		id: integer("id").primaryKey({ autoIncrement: true }),
+		thread: text("thread").notNull(),
+		userId: integer("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		body: text("body").notNull(),
+		// Blurred for everyone until tapped (crew room and DMs; title threads blur by watch state).
+		spoiler: integer("spoiler", { mode: "boolean" }).notNull().default(false),
+		// An optional movie or season card shared with the message.
+		attachType: text("attach_type", { enum: ["title", "season"] }),
+		attachId: integer("attach_id"),
+		createdAt: createdAt(),
+		editedAt: integer("edited_at", { mode: "timestamp_ms" }),
+		// Deleted messages keep their row (so the thread doesn't jump) with the body cleared.
+		deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),
+	},
+	(t) => [index("chat_messages_thread_idx").on(t.thread, t.id)],
+);
+
+export const chatReactions = sqliteTable(
+	"chat_reactions",
+	{
+		messageId: integer("message_id")
+			.notNull()
+			.references(() => chatMessages.id, { onDelete: "cascade" }),
+		userId: integer("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		emoji: text("emoji").notNull(),
+		createdAt: createdAt(),
+	},
+	(t) => [primaryKey({ columns: [t.messageId, t.userId, t.emoji] })],
+);
+
+// How far each member has read each thread. For title threads, a row also means "following":
+// only followed title threads count toward unread.
+export const chatReads = sqliteTable(
+	"chat_reads",
+	{
+		userId: integer("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		thread: text("thread").notNull(),
+		lastReadId: integer("last_read_id").notNull().default(0),
+		updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().default(now),
+	},
+	(t) => [primaryKey({ columns: [t.userId, t.thread] })],
+);

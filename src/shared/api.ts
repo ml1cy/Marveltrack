@@ -692,3 +692,73 @@ export type PickPage = {
 	present: Array<number>;
 	results: Array<PickResult>;
 };
+
+// ---------- Chat ----------
+
+export const CHAT_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🔥"] as const;
+export type ChatReaction = (typeof CHAT_REACTIONS)[number];
+export const CHAT_MESSAGE_MAX = 1000;
+export const CHAT_PAGE = 50;
+
+// crew: everyone. item: the discussion on a movie, One-Shot, special or season. dm: two members.
+export type ChatKind = "crew" | "item" | "dm";
+
+export type ChatMessage = {
+	id: number;
+	// The canonical thread key ('crew', 'title:12', 'season:5', 'dm:3:7').
+	thread: string;
+	userId: number;
+	// Empty once deleted.
+	body: string;
+	spoiler: boolean;
+	item: TierItem | null;
+	createdAt: number;
+	editedAt: number | null;
+	deleted: boolean;
+	reactions: Array<{ emoji: string; userIds: Array<number> }>;
+};
+
+export type ChatThreadView = {
+	thread: string;
+	// What the page asks for: 'crew', 'title:12', 'season:5' or 'dm:<other member id>'.
+	ref: string;
+	kind: ChatKind;
+	item: TierItem | null;
+	other: Member | null;
+	// Item threads: whether the viewer has seen it (messages blur until then). Always true otherwise.
+	viewerWatched: boolean;
+	members: Array<Member>;
+	// Oldest first.
+	messages: Array<ChatMessage>;
+	hasMore: boolean;
+	lastReadId: number;
+	// Item threads count toward unread once followed (by posting, or with Follow).
+	following: boolean;
+};
+
+export type ChatThreadSummary = {
+	thread: string;
+	ref: string;
+	kind: ChatKind;
+	item: TierItem | null;
+	other: Member | null;
+	// Null: hidden (a spoiler, or an item thread the viewer hasn't watched).
+	last: { userId: number; preview: string | null; createdAt: number } | null;
+	unread: number;
+	following: boolean;
+};
+
+export type ChatInbox = {
+	members: Array<Member>;
+	crew: ChatThreadSummary;
+	dms: Array<ChatThreadSummary>;
+	// Item threads with messages, most recent first.
+	threads: Array<ChatThreadSummary>;
+	unread: number;
+};
+
+// Sent over /api/chat/ws.
+export type ChatEvent =
+	| { type: "message"; message: ChatMessage }
+	| { type: "update"; message: ChatMessage }
+	| { type: "read"; thread: string; lastReadId: number };

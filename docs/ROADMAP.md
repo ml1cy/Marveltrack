@@ -25,6 +25,10 @@ Each member's year plays as a full-screen story with a shareable image, and `/re
 
 `/lists/pick`: tick who's watching and get ranked picks (new to the group, or a rewatch everyone has seen), with the reasons for each, a "Surprise me" spin, and one tap to a poll, a party or the queue.
 
+## Done: chat
+
+A live crew room, direct messages, and a discussion on every movie and season (blurred until you've watched it), with emoji reactions and unread badges. Party chat was left out for now; the "Live watch-party room" below would build on it.
+
 ## Next up
 
 | Feature                              | Why                                                                                                                                                                                                                                    | Size |
@@ -36,15 +40,15 @@ Each member's year plays as a full-screen story with a shareable image, and `/re
 
 ## Later
 
-| Feature                   | Why                                                                                          | Size |
-| ------------------------- | -------------------------------------------------------------------------------------------- | ---- |
-| **Live watch-party room** | Reactions and a short chat while a party is on, using the same live connection the quiz uses | M    |
-| **Marathon planner**      | Pick a stretch of the timeline (say, the Infinity Saga) and spread it over weekly parties    | M    |
-| **Daily question**        | One quiz question a day for everyone, answered on your own time, with a streak               | S    |
-| **Quiz on profiles**      | Each member's games, win rate, best score and favourite question source                      | S    |
-| **More quiz questions**   | Directors, box office, famous lines, "which came first in the timeline", episode titles      | S    |
-| **Reactions on the feed** | Emoji reactions to watches, reviews and badges                                               | S    |
-| **Export**                | Download your history and ratings as CSV                                                     | S    |
+| Feature                   | Why                                                                                       | Size |
+| ------------------------- | ----------------------------------------------------------------------------------------- | ---- |
+| **Live watch-party room** | A party thread for planning and reacting while it's on, on top of the chat hub            | S    |
+| **Marathon planner**      | Pick a stretch of the timeline (say, the Infinity Saga) and spread it over weekly parties | M    |
+| **Daily question**        | One quiz question a day for everyone, answered on your own time, with a streak            | S    |
+| **Quiz on profiles**      | Each member's games, win rate, best score and favourite question source                   | S    |
+| **More quiz questions**   | Directors, box office, famous lines, "which came first in the timeline", episode titles   | S    |
+| **Reactions on the feed** | Emoji reactions to watches, reviews and badges                                            | S    |
+| **Export**                | Download your history and ratings as CSV                                                  | S    |
 
 ## Housekeeping
 

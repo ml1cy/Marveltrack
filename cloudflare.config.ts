@@ -23,6 +23,8 @@ export default defineConfig(({ mode }) => ({
 			default: exports.worker(),
 			// One per live quiz game, named by its join code (src/worker/quiz/room.ts).
 			QuizRoom: exports.durableObject({ storage: "sqlite" }),
+			// One for the whole app: pushes chat messages to everyone connected (src/worker/chat/hub.ts).
+			ChatHub: exports.durableObject({ storage: "sqlite" }),
 		},
 		assets: {
 			notFoundHandling: "single-page-application",

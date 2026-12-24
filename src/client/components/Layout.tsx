@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { NavLink, Outlet, ScrollRestoration, useLocation } from "react-router";
 import { useAuth } from "../auth.tsx";
+import { ChatProvider, useChatLive } from "../chat/live.tsx";
 import { useOnline } from "../pwa.ts";
 
 const SITE = "Marvel Tracker";
@@ -42,6 +43,40 @@ function usePageChange(pathname: string) {
 }
 
 export function Layout() {
+	return (
+		<ChatProvider>
+			<Shell />
+		</ChatProvider>
+	);
+}
+
+/** The header's chat button, with a count of unread messages. */
+function ChatButton() {
+	const { unread } = useChatLive();
+	const label = unread ? `Chat, ${unread} unread` : "Chat";
+	return (
+		<NavLink
+			to="/chat"
+			aria-label={label}
+			title={label}
+			className={({ isActive }) =>
+				`relative grid size-10 place-items-center rounded-lg text-xl hover:bg-panel-2 ${isActive ? "bg-panel-2" : ""}`
+			}
+		>
+			<span aria-hidden>💬</span>
+			{unread > 0 && (
+				<span
+					aria-hidden
+					className="absolute -top-0.5 -right-0.5 min-w-5 rounded-full bg-hero px-1 text-center text-[11px] leading-5 font-bold text-white ring-2 ring-ink"
+				>
+					{unread > 99 ? "99+" : unread}
+				</span>
+			)}
+		</NavLink>
+	);
+}
+
+function Shell() {
 	const { me } = useAuth();
 	const { pathname } = useLocation();
 	const online = useOnline();
@@ -93,16 +128,19 @@ export function Layout() {
 					))}
 				</nav>
 				{me && (
-					<NavLink
-						to="/account"
-						className="flex items-center gap-2 rounded-lg px-2 py-1 text-sm text-muted hover:text-white"
-						title="Account"
-					>
-						<span className="text-2xl" aria-hidden>
-							{me.emoji}
-						</span>
-						<span className="hidden sm:inline">{me.username}</span>
-					</NavLink>
+					<div className="flex items-center gap-1">
+						<ChatButton />
+						<NavLink
+							to="/account"
+							className="flex items-center gap-2 rounded-lg px-2 py-1 text-sm text-muted hover:text-white"
+							title="Account"
+						>
+							<span className="text-2xl" aria-hidden>
+								{me.emoji}
+							</span>
+							<span className="hidden sm:inline">{me.username}</span>
+						</NavLink>
+					</div>
 				)}
 			</header>
 
