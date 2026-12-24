@@ -1,6 +1,6 @@
 // Marvel Tracker service worker: makes the app installable and quick to start, and keeps the
 // app shell and posters available offline. The API is never cached: watch data is always live.
-const VERSION = "v2";
+const VERSION = "v3";
 const SHELL = `shell-${VERSION}`;
 const STATIC = `static-${VERSION}`;
 const IMAGES = "tmdb-images-v1";

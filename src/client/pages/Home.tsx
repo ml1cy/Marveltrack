@@ -13,6 +13,7 @@ import { api, send, tmdbImage } from "../api.ts";
 import { useAuth } from "../auth.tsx";
 import { ActivityFeed } from "../components/activity.tsx";
 import { InstallCard } from "../components/InstallCard.tsx";
+import { ReviewBanner, isReviewSeason } from "../components/ReviewBanner.tsx";
 import { ItemRow, formatDateTime, fromNow, itemKey, itemLabel } from "../components/items.tsx";
 import { Card, ErrorNote, Spinner } from "../components/ui.tsx";
 import { KIND_LABEL, Poster, ProgressRing, Segmented, formatHours } from "../components/watch.tsx";
@@ -66,6 +67,8 @@ export function Home() {
 					</Link>
 				)}
 			</header>
+
+			{me && isReviewSeason() && <ReviewBanner member={me} isMe />}
 
 			{home ? (
 				<>

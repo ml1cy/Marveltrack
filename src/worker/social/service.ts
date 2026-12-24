@@ -27,7 +27,7 @@ import { MIN_RATINGS, earnedBadges, periodMs, periodRange, rankRatings, streaks 
 // ---------- Facts ----------
 
 // SQL: whether quiz player p won finished game g (the winning team, or a top scorer who scored).
-const QUIZ_WON = `((g.mode = 'teams' AND g.winning_team IS NOT NULL AND p.team = g.winning_team)
+export const QUIZ_WON = `((g.mode = 'teams' AND g.winning_team IS NOT NULL AND p.team = g.winning_team)
 	OR (g.mode = 'ffa' AND p.place = 1 AND p.score > 0))`;
 
 type Facts = { facts: Map<number, BadgeFacts>; streaks: Map<number, Streak> };

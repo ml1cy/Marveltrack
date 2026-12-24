@@ -2,6 +2,7 @@ import { Link, useParams } from "react-router";
 import type { Profile as ProfileData } from "../../shared/api.ts";
 import { BADGES } from "../../shared/badges.ts";
 import { useAuth } from "../auth.tsx";
+import { ReviewBanner } from "../components/ReviewBanner.tsx";
 import { ActivityFeed } from "../components/activity.tsx";
 import { ReviewText, Stars } from "../components/rating.tsx";
 import { Card, ErrorNote, Pill, Spinner } from "../components/ui.tsx";
@@ -71,6 +72,8 @@ export function Profile() {
 					</div>
 				</dl>
 			</Card>
+
+			<ReviewBanner member={member} isMe={isMe} />
 
 			{data.byFranchise.length > 0 && (
 				<Card>

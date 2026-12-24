@@ -39,7 +39,7 @@ export async function catchUp(
 		d1
 			.prepare(
 				`INSERT INTO watch_logs (user_id, target_type, target_id, watched_on, source, created_at)
-				VALUES (?1, ?2, ?3, NULL, 'manual', ?4)`,
+				VALUES (?1, ?2, ?3, NULL, 'catch_up', ?4)`,
 			)
 			.bind(userId, t.targetType, t.targetId, now),
 	);

@@ -11,6 +11,7 @@ import type {
 	SeasonDetail,
 	TitleDetail,
 	WatchLogEntry,
+	WatchSource,
 	WatchTarget,
 } from "../../shared/api.ts";
 import { api } from "../api.ts";
@@ -327,6 +328,12 @@ function TitleWatches({
 	);
 }
 
+const SOURCE_LABEL: Record<Exclude<WatchSource, "manual">, string> = {
+	import: "from the old list",
+	catch_up: "caught up",
+	party: "watch party",
+};
+
 function History({ logs, actions }: { logs: Array<WatchLogEntry>; actions: Actions }) {
 	if (logs.length === 0) {
 		return null;
@@ -350,9 +357,7 @@ function History({ logs, actions }: { logs: Array<WatchLogEntry>; actions: Actio
 						}}
 						className={`${fieldClass} w-auto`}
 					/>
-					{l.source !== "manual" && (
-						<Pill>{l.source === "import" ? "from the old list" : "watch party"}</Pill>
-					)}
+					{l.source !== "manual" && <Pill>{SOURCE_LABEL[l.source]}</Pill>}
 					<button
 						type="button"
 						disabled={actions.busy}

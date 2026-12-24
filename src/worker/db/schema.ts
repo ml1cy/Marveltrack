@@ -164,7 +164,7 @@ export const watchLogs = sqliteTable(
 		targetType: text("target_type", { enum: TARGET_TYPES }).notNull(),
 		targetId: integer("target_id").notNull(),
 		watchedOn: text("watched_on"),
-		source: text("source", { enum: ["import", "manual", "party"] })
+		source: text("source", { enum: ["import", "manual", "party", "catch_up"] })
 			.notNull()
 			.default("manual"),
 		partyId: integer("party_id"),

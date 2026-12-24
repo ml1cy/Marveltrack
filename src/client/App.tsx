@@ -22,6 +22,7 @@ const lists = () => import("./pages/Lists.tsx");
 const admin = () => import("./pages/admin/Admin.tsx");
 const quiz = () => import("./pages/Quiz.tsx");
 const catchUp = () => import("./pages/CatchUp.tsx");
+const review = () => import("./pages/Review.tsx");
 
 function RequireUser() {
 	const { me, loading, unreachable } = useAuth();
@@ -73,6 +74,8 @@ const router = createBrowserRouter([
 				path: "welcome",
 				lazy: async () => ({ Component: (await import("./pages/Welcome.tsx")).Welcome }),
 			},
+			// A member's year in review plays full screen, like a story.
+			{ path: "review/:year/:user", lazy: async () => ({ Component: (await review()).YearStory }) },
 			{
 				element: <Layout />,
 				children: [
@@ -95,6 +98,7 @@ const router = createBrowserRouter([
 					{ path: "quiz", lazy: async () => ({ Component: (await quiz()).QuizHubPage }) },
 					{ path: "quiz/:code", lazy: async () => ({ Component: (await quiz()).QuizGamePage }) },
 					{ path: "catch-up", lazy: async () => ({ Component: (await catchUp()).CatchUpPage }) },
+					{ path: "review/:year", lazy: async () => ({ Component: (await review()).CrewYear }) },
 					{ path: "account", element: <Account /> },
 					{
 						path: "admin",

@@ -93,6 +93,9 @@ export const KINDS: ReadonlyArray<Kind> = ["movie", "show", "one_shot", "special
 export const isFranchise = (v: unknown): v is Franchise => FRANCHISES.some((f) => f === v);
 export const isKind = (v: unknown): v is Kind => KINDS.some((k) => k === v);
 
+/** How a watch was logged. Imports and catch-ups are history: they belong to no year. */
+export type WatchSource = "import" | "manual" | "party" | "catch_up";
+
 export type Member = {
 	id: number;
 	username: string | null;
@@ -131,7 +134,7 @@ export type Catalog = { members: Array<Member>; titles: Array<CatalogTitle> };
 export type WatchLogEntry = {
 	id: number;
 	watchedOn: string | null;
-	source: "import" | "manual" | "party";
+	source: WatchSource;
 	createdAt: number;
 };
 
@@ -209,7 +212,7 @@ export type RecentWatch = {
 	posterPath: string | null;
 	seasonNumber: number | null;
 	watchedOn: string | null;
-	source: "import" | "manual" | "party";
+	source: WatchSource;
 	createdAt: number;
 };
 
@@ -564,3 +567,92 @@ export type AdminCatalogTitle = {
 export type AdminCatalog = { titles: Array<AdminCatalogTitle>; tmdbConfigured: boolean };
 
 export type SyncBatchResult = { processed: number; remaining: number; failed: number };
+
+// ---------- Year in review ----------
+
+/** A rankable thing with a number attached (times logged, stars, crew members who've seen it). */
+export type CountedItem = TierItem & { count: number };
+
+export type ReviewQuiz = {
+	games: number;
+	wins: number;
+	points: number;
+	best: number;
+	correct: number;
+	asked: number;
+};
+
+/**
+ * One member's year. "This year" counts a watch when its date falls in the year, or, for an
+ * undated watch someone logged by hand, when it was logged in the year. Imported history never
+ * counts toward a year. Years are UTC calendar years.
+ */
+export type YearReview = {
+	year: number;
+	// The year isn't over yet (UTC).
+	inProgress: boolean;
+	member: Member;
+	members: Array<Member>;
+	years: Array<number>;
+	// Movies, One-Shots, specials and seasons logged this year (rewatches included).
+	logged: number;
+	firstTimes: number;
+	rewatches: number;
+	episodes: number;
+	minutes: number;
+	// How many of this year's watches carry a date.
+	dated: number;
+	// 1-12, by date watched (or date logged when there's no date).
+	busiestMonth: { month: number; count: number } | null;
+	franchises: Array<{ franchise: Franchise; count: number }>;
+	// Logged twice or more this year.
+	mostRewatched: CountedItem | null;
+	// Stars are 1-10 (half stars), as stored.
+	ratings: {
+		count: number;
+		reviews: number;
+		average: number | null;
+		top: Array<CountedItem>;
+		lowest: CountedItem | null;
+	};
+	badges: Array<{ key: string; earnedAt: number }>;
+	quiz: ReviewQuiz | null;
+	parties: { hosted: number; attended: number };
+	// Where things stand now.
+	totals: Stats;
+	place: number;
+	sTier: Array<TierItem>;
+	twin: { userId: number; shared: number; similarity: number; agreement: number | null } | null;
+	// Things nobody else in the crew has seen; count = 1.
+	onlyYou: Array<CountedItem>;
+	// Things most of the crew has seen and this member hasn't; count = how many have.
+	missing: Array<CountedItem>;
+	// The rating furthest from everyone else's (count = this member's stars, crew = their average).
+	hotTake: (CountedItem & { crew: number; raters: number }) | null;
+};
+
+export type Superlative = {
+	key: string;
+	label: string;
+	// Everyone tied for it.
+	userIds: Array<number>;
+	value: string;
+};
+
+export type CrewYearReview = {
+	year: number;
+	inProgress: boolean;
+	members: Array<Member>;
+	years: Array<number>;
+	logged: number;
+	minutes: number;
+	ratings: number;
+	reviews: number;
+	quizGames: number;
+	parties: number;
+	badges: number;
+	// Logged by the most members this year (count = members).
+	mostWatched: Array<CountedItem>;
+	superlatives: Array<Superlative>;
+	people: Array<{ userId: number; logged: number; minutes: number; percent: number }>;
+};

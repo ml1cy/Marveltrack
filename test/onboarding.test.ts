@@ -43,8 +43,9 @@ describe("catch-up", () => {
 			.all();
 		expect(logs.results).toEqual([
 			{ t: "season", d: null, source: "manual" },
-			{ t: "title", d: null, source: "manual" },
-			{ t: "season", d: null, source: "manual" },
+			// Catch-ups are history, marked so they don't count toward a year in review.
+			{ t: "title", d: null, source: "catch_up" },
+			{ t: "season", d: null, source: "catch_up" },
 		]);
 		const events = await feed(admin);
 		expect(events).toHaveLength(1);

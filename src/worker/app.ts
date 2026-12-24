@@ -11,6 +11,7 @@ import { onboardingRoutes } from "./routes/onboarding.ts";
 import { opinionRoutes } from "./routes/opinions.ts";
 import { togetherRoutes } from "./routes/together.ts";
 import { quizRoutes } from "./routes/quiz.ts";
+import { reviewRoutes } from "./routes/review.ts";
 import { socialRoutes } from "./routes/social.ts";
 import { afterMutation } from "./social/after.ts";
 
@@ -58,6 +59,7 @@ app.route("/", catalogRoutes);
 app.route("/", opinionRoutes);
 app.route("/", togetherRoutes);
 app.route("/", socialRoutes);
+app.route("/", reviewRoutes);
 app.route("/", quizRoutes);
 
 app.notFound((c) => c.json({ error: "Not found" }, 404));

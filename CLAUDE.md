@@ -8,7 +8,7 @@ A private web app where five friends track which Marvel movies, shows, One-Shots
 
 **Owner / first admin:** Ijaz (🥷🏿). **Members:** Lucas 🥬, Chuck 🏈, Ijaz 🥷🏿, Evan 🌲, Tyler 🐊. Each member's emoji is their avatar fallback and appears in the "who's seen it" matrix. The group may grow; nothing should hard-code five people.
 
-**Status:** Phases 1–6 (Foundation, Catalog & logging, Opinions, Together, Competition & social, Data & polish) built, plus a live multiplayer quiz and an onboarding/UI pass. What's next lives in `docs/ROADMAP.md`. Live at marvel.1cy.tech. See "Build notes" at the end for what was decided while building.
+**Status:** Phases 1–6 (Foundation, Catalog & logging, Opinions, Together, Competition & social, Data & polish) built, plus a live multiplayer quiz, an onboarding/UI pass and a year in review. What's next lives in `docs/ROADMAP.md`. Live at marvel.1cy.tech. See "Build notes" at the end for what was decided while building.
 
 ## Decisions (settled — don't re-ask)
 
@@ -164,6 +164,8 @@ Fetch TMDB `watch/providers` per title/show for region US, cache in `provider_ca
 | `/u/:user`               | Profile: emoji, stats, badges, recent watches, reviews, tier list link                                                                                                                              |
 | `/welcome`               | First-run tour after joining: name and emoji, catch up, where everything lives                                                                                                                      |
 | `/catch-up`              | Poster grid of everything you haven't logged; tick what you've seen and save in one go                                                                                                              |
+| `/review/:year`          | The crew's year: totals, awards (superlatives), what the crew watched most, everyone's year                                                                                                         |
+| `/review/:year/:user`    | One member's year as a full-screen story (comic panels), ending in a shareable image                                                                                                                |
 | `/quiz`, `/quiz/:code`   | Live trivia: open games, new game, recent results; the game screen (lobby, questions, results, rematch)                                                                                             |
 | `/admin`                 | Invites & roles, catalog editor (add/edit titles, orders, TMDB match), import review, Discord + settings                                                                                            |
 
@@ -420,6 +422,15 @@ Each phase ends deployable. Write tests for watch logic (rollup, unchecking, % c
 - `/api/home` also returns `unseen` (released things the viewer hasn't seen) and `upcoming` (next unreleased non-show title). Home's **Up next** sorts `unseen` by the stored catalog order (`mt.order`, shared via `src/client/stored.ts`); "Not now" skips locally. `TierItem` gained `chronoOrder` and `year`.
 - UI conventions now: section headings are sentence case (`text-base font-semibold`), no all-caps grey labels. Catalog filters live in a sheet behind a Filters button, active ones show as removable chips (URL changes chain through a ref so quick changes don't overwrite each other). Title pages put watch actions under the poster with the date folded into "New watches are logged … Change"; ratings come next, then lists, then where to watch. Poster links next to a text link are `aria-hidden` with `tabIndex={-1}`.
 - Discord event `caught_up` ("Caught up on several at once"). `sw.js` VERSION is bumped with each UI release.
+
+**Year in review (added after onboarding)**
+
+- What counts toward a year: a watch dated in it, or an undated watch logged by hand during it (`created_at`, UTC). Imported history and catch-ups (`source` `import` / `catch_up`) belong to no year. Migration `0007_catch_up_source` adds no columns; it relabels earlier catch-up logs (matched to their `caught_up` activity row by user and timestamp). Catch-ups now write `source='catch_up'`, which also keeps them out of a profile's recent watches; the title page labels them "caught up".
+- First watch vs rewatch: logs of the same target ordered undated history first, then by day, then id. Ratings, badges, quiz games and parties count by when they happened (`updated_at`, `earned_at`, `finished_at`, `completed_at`).
+- Pure rules in `src/worker/review/rules.ts` (year watches, rating summary, twin = highest Jaccard overlap of watched units with mean star gap on co-rated items, "only you", "missing" = seen by ≥2 and ≥60% of the others, hot take = ≥1.5 stars from the average of ≥2 others, superlatives with ties), tested in `test/review.test.ts`. `review/service.ts` loads everyone at once; routes in `routes/review.ts`.
+- Endpoints: `GET /api/review/:year` (crew) and `GET /api/review/:year/:user` (member, username or placeholder id). Years from 1990 to the current UTC year; anything else is 404. `years` lists years with data plus the current one.
+- UI: `pages/Review.tsx` (lazy). The story route sits outside `Layout` (full screen, like `/welcome`): halftone tones red/gold/blue/ink, gold caption boxes, a page that has nothing to show is skipped. Tap the left third to go back and anywhere else to go on; arrow keys and Back/Next buttons work too; each page's `h1` takes focus. The last page draws a 1080×1350 PNG on a canvas (`review/shareCard.ts`, text and emoji only, since cross-origin posters would taint the canvas) and shares it with the Web Share API, or downloads it.
+- Entry points: `components/ReviewBanner.tsx` on every profile (always) and on Home during December and January; in January it shows the previous year.
 
 **Import**
 

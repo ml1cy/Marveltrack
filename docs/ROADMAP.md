@@ -17,11 +17,14 @@ From an audit of the live app on a phone (December 2026):
 | All-caps grey section labels everywhere                                                                                            | Sentence-case section headings                                                                                                                                                                        |
 | Members can't change their own name or emoji                                                                                       | Editable on the Account page and in the welcome flow                                                                                                                                                  |
 
+## Done: year in review
+
+Each member's year plays as a full-screen story with a shareable image, and `/review/:year` has the crew's awards. Catch-ups and the imported list count as history, not as watching in a given year.
+
 ## Next up
 
 | Feature                              | Why                                                                                                                                                                                                                                    | Size |
 | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
-| **Year in review**                   | A shareable "Wrapped" for each member: hours, most-watched franchise, top rated, tier list S-tier, badges, quiz wins, who you watched with most. Best shipped in late December or early January                                        | M    |
 | **Push notifications**               | Party reminders, poll closing, "Chuck started a quiz", new releases. Web Push works on Android and on iPhones once the app is installed (iOS 16.4+). Needs VAPID keys as Worker secrets, a subscriptions table and per-member settings | M    |
 | **What should we watch?**            | A picker for movie night: things most of the people present haven't seen, ranked by how the ones who have rated them. Feeds straight into a poll or a party                                                                            | S    |
 | **Release calendar**                 | Upcoming titles with countdowns (Secret Wars) and a "remind me" that turns into a party                                                                                                                                                | S    |

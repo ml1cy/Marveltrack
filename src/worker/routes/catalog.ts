@@ -308,7 +308,8 @@ catalogRoutes.get("/users/:user", requireUser, async (c) => {
 				FROM watch_logs w
 				LEFT JOIN seasons s ON w.target_type = 'season' AND s.id = w.target_id
 				JOIN titles t ON t.id = CASE w.target_type WHEN 'title' THEN w.target_id ELSE s.title_id END
-				WHERE w.user_id = ?1 AND w.target_type IN ('title', 'season') AND w.source != 'import'
+				WHERE w.user_id = ?1 AND w.target_type IN ('title', 'season')
+					AND w.source NOT IN ('import', 'catch_up')
 				ORDER BY w.created_at DESC, w.id DESC LIMIT 20`,
 			)
 			.bind(member.id)
