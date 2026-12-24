@@ -41,6 +41,10 @@ Admin → Catalog is also where you add a new title (search TMDB, pick franchise
 
 Every profile links to that member's year in review: a page-by-page story of what they logged, rated, earned and won, ending in an image to share in the group chat. `/review/<year>` has the crew's awards. During December and January it's also on Home. A watch counts toward a year when it's dated in that year, or was logged by hand during it with no date; the imported list and Catch up count as history, not as that year's watching.
 
+## What should we watch?
+
+Lists → Pick (or "What should we watch?" on Home). Tick who's watching and it ranks what's new to the most of you, nudged by the crew's ratings, the group queue and your own lists, and warns when a season would lose someone who missed the one before. Switch to Rewatch for things you've all seen, ranked by your own ratings. "Surprise me" spins through the best few; ticked picks become a poll in one tap, and any pick can become a party or join the queue.
+
 ## Quiz
 
 Open **Quiz**, pick a mode (Teams or Free-for-all), how many questions, how long to answer and what the questions are about, then **Create game** and share the 5-letter code (or everyone just taps **Join** on the Quiz page). Teams must be even to start: 1v1, 2v2, up to 5v5. Questions come from the catalog and TMDB cast lists, the crew's own watches and ratings, a bank of Marvel lore, and questions admins write in **Admin → Quiz**. Faster right answers score more. Results go to the feed, the Quiz leaderboard tab and Discord.

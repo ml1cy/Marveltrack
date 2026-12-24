@@ -372,7 +372,8 @@ function WithTheCrew({ home }: { home: HomeSummary }) {
 			<h2 className={sectionTitle}>With the crew</h2>
 			{empty && (
 				<p className="text-sm text-muted">
-					Nothing planned yet. Pick a movie night or line up what to watch next.
+					Nothing planned yet. Get picks for tonight, plan a movie night or line up what to watch
+					next.
 				</p>
 			)}
 			{party && (
@@ -445,6 +446,9 @@ function WithTheCrew({ home }: { home: HomeSummary }) {
 				</div>
 			)}
 			<div className="flex flex-wrap gap-2 pt-1">
+				<Link to="/lists/pick" className={chipClass}>
+					🎲 What should we watch?
+				</Link>
 				{!party && (
 					<Link to="/parties?new=" className={chipClass}>
 						🍿 Plan a party

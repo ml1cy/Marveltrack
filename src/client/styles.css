@@ -50,3 +50,16 @@
 		transform: none;
 	}
 }
+
+/* The picker's poster landing after a spin. */
+@keyframes pick-land {
+	0% {
+		transform: scale(0.9) rotate(-3deg);
+	}
+	60% {
+		transform: scale(1.05) rotate(1deg);
+	}
+	100% {
+		transform: none;
+	}
+}

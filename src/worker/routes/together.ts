@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import type { HomeSummary, Lists, Parties, Polls } from "../../shared/api.ts";
+import type { HomeSummary, Lists, Parties, PickPage, Polls } from "../../shared/api.ts";
 import {
 	addListItemSchema,
 	completePartySchema,
@@ -8,6 +8,7 @@ import {
 	createPollSchema,
 	listNoteSchema,
 	listOrderSchema,
+	pickQuerySchema,
 	rsvpSchema,
 	updatePartySchema,
 	voteSchema,
@@ -15,7 +16,8 @@ import {
 import { loadOnboarding } from "../onboarding/service.ts";
 import { requireUser } from "../auth/session.ts";
 import type { AppEnv } from "../env.ts";
-import { parseBody, parseId } from "../lib/http.ts";
+import { parseBody, parseId, parseQuery } from "../lib/http.ts";
+import { loadPick } from "../together/pick-load.ts";
 import {
 	addListItem,
 	cancelParty,
@@ -52,6 +54,10 @@ const viewer = (c: { var: AppEnv["Variables"] }) => {
 /** Everything that can go on a list, in a poll or be watched at a party. */
 togetherRoutes.get("/items", requireUser, async (c) =>
 	c.json({ items: sortedItems(await loadItems(c.env.DB)) }),
+);
+
+togetherRoutes.get("/pick", requireUser, async (c) =>
+	c.json<PickPage>(await loadPick(c.env.DB, parseQuery(c, pickQuerySchema))),
 );
 
 togetherRoutes.get("/home", requireUser, async (c) => {

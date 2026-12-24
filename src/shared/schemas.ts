@@ -6,12 +6,19 @@ import {
 	DISCORD_EVENTS,
 	DISCORD_WEBHOOK_PATTERN,
 	NOTE_MAX,
+	PICK_KINDS,
+	PICK_MODES,
 	POLL_OPTIONS_MAX,
 	REVIEW_MAX,
 	RSVP_CHOICES,
 	TIERS,
+	isFranchise,
 } from "./api.ts";
+import type { Franchise } from "./api.ts";
 import { QUIZ_MODES, QUIZ_ROUNDS, QUIZ_SECONDS, QUIZ_SOURCES } from "./quiz.ts";
+
+// Words that are pages of their own under /lists/ and /tiers/, so they can't be usernames.
+export const RESERVED_USERNAMES: ReadonlyArray<string> = ["group", "pick", "polls"];
 
 export const usernameSchema = z
 	.string()
@@ -20,7 +27,8 @@ export const usernameSchema = z
 	.regex(
 		/^[a-z0-9][a-z0-9_.-]{2,23}$/,
 		"3–24 characters: letters, numbers, dot, dash or underscore",
-	);
+	)
+	.refine((u) => !RESERVED_USERNAMES.includes(u), "That name is taken by a page. Try another");
 
 export const passwordSchema = z
 	.string()
@@ -294,4 +302,19 @@ export const quizQuestionSchema = z.object({
 		.nullable()
 		.transform((v) => v || null),
 	active: z.boolean(),
+});
+
+/** GET /api/pick: who's watching (member ids, comma-separated) and what kind of night it is. */
+export const pickQuerySchema = z.object({
+	with: z
+		.string()
+		.regex(/^\d+(,\d+)*$/, "Pick who's watching")
+		.transform((s) => [...new Set(s.split(",").map(Number))])
+		.pipe(z.array(z.number().int().positive()).min(1).max(20)),
+	mode: z.enum(PICK_MODES).default("fresh"),
+	kind: z.enum(PICK_KINDS).default("movies"),
+	franchise: z
+		.custom<Franchise>((v) => typeof v === "string" && isFranchise(v), "Unknown franchise")
+		.optional(),
+	max: z.coerce.number().int().min(30).max(1200).optional(),
 });

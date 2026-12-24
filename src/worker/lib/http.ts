@@ -27,3 +27,15 @@ export function parseId(value: string | undefined): number {
 	}
 	return n;
 }
+
+/** Parse and validate a query string; responds 400 like parseBody. */
+export function parseQuery<T extends z.ZodType>(c: Context, schema: T): z.output<T> {
+	const result = schema.safeParse(c.req.query());
+	if (!result.success) {
+		const issue = result.error.issues[0];
+		throw new HTTPException(400, {
+			message: issue ? `${issue.path.join(".") || "query"}: ${issue.message}` : "Invalid query",
+		});
+	}
+	return result.data;
+}

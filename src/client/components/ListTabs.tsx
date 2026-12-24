@@ -1,4 +1,4 @@
-// Tabs across the list pages: queue, polls, my list, then everyone else's list.
+// Tabs across the list pages: queue, polls, the picker, my list, then everyone else's list.
 // Kept out of Lists.tsx so Polls doesn't pull in the drag-and-drop code.
 import { NavLink } from "react-router";
 import type { Member } from "../../shared/api.ts";
@@ -13,13 +13,16 @@ export function ListTabs({ members }: { members: Array<Member> }) {
 	return (
 		<nav
 			aria-label="Lists"
-			className="-mx-4 mb-4 flex items-center gap-1 overflow-x-auto px-4 whitespace-nowrap sm:mx-0 sm:flex-wrap sm:px-0"
+			className="relative -mx-4 mb-4 flex items-center gap-1 overflow-x-auto px-4 whitespace-nowrap sm:mx-0 sm:flex-wrap sm:px-0"
 		>
 			<NavLink to="/lists" end className={tab}>
 				Queue
 			</NavLink>
 			<NavLink to="/lists/polls" className={tab}>
 				Polls
+			</NavLink>
+			<NavLink to="/lists/pick" className={tab}>
+				Pick
 			</NavLink>
 			{mine && (
 				<NavLink to={`/lists/${mine.username ?? mine.id}`} className={tab}>

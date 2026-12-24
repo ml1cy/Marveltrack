@@ -21,12 +21,15 @@ From an audit of the live app on a phone (December 2026):
 
 Each member's year plays as a full-screen story with a shareable image, and `/review/:year` has the crew's awards. Catch-ups and the imported list count as history, not as watching in a given year.
 
+## Done: what should we watch?
+
+`/lists/pick`: tick who's watching and get ranked picks (new to the group, or a rewatch everyone has seen), with the reasons for each, a "Surprise me" spin, and one tap to a poll, a party or the queue.
+
 ## Next up
 
 | Feature                              | Why                                                                                                                                                                                                                                    | Size |
 | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
 | **Push notifications**               | Party reminders, poll closing, "Chuck started a quiz", new releases. Web Push works on Android and on iPhones once the app is installed (iOS 16.4+). Needs VAPID keys as Worker secrets, a subscriptions table and per-member settings | M    |
-| **What should we watch?**            | A picker for movie night: things most of the people present haven't seen, ranked by how the ones who have rated them. Feeds straight into a poll or a party                                                                            | S    |
 | **Release calendar**                 | Upcoming titles with countdowns (Secret Wars) and a "remind me" that turns into a party                                                                                                                                                | S    |
 | **Tier list: unwatched in the tray** | Show unwatched items faded with "Mark watched", so ranking and logging happen in one place                                                                                                                                             | S    |
 | **Head to head**                     | Compare two members: overlap, what one has seen that the other hasn't, rating agreement, tier list differences                                                                                                                         | S    |

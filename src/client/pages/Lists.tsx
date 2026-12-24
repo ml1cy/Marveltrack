@@ -32,7 +32,17 @@ export function GroupQueue() {
 	const { data, error, reload } = useApi<Lists>("/lists");
 	return (
 		<div>
-			<Heading sub="What the crew wants to watch next. Anyone can add or reorder.">
+			<Heading
+				sub={
+					<>
+						What the crew wants to watch next. Anyone can add or reorder. Can't decide?{" "}
+						<Link to="/lists/pick" className="text-gold underline">
+							Get picks for tonight
+						</Link>
+						.
+					</>
+				}
+			>
 				Group queue
 			</Heading>
 			{data && <ListTabs members={data.members} />}

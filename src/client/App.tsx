@@ -91,6 +91,10 @@ const router = createBrowserRouter([
 					{ path: "tiers/:user", lazy: async () => ({ Component: (await tiers()).UserTiers }) },
 					{ path: "lists", lazy: async () => ({ Component: (await lists()).GroupQueue }) },
 					{ path: "lists/polls", element: <PollsPage /> },
+					{
+						path: "lists/pick",
+						lazy: async () => ({ Component: (await import("./pages/Pick.tsx")).PickPage }),
+					},
 					{ path: "lists/:user", lazy: async () => ({ Component: (await lists()).MemberList }) },
 					{ path: "parties", element: <PartiesPage /> },
 					{ path: "leaderboards", element: <LeaderboardsPage /> },

@@ -8,7 +8,7 @@ A private web app where five friends track which Marvel movies, shows, One-Shots
 
 **Owner / first admin:** Ijaz (🥷🏿). **Members:** Lucas 🥬, Chuck 🏈, Ijaz 🥷🏿, Evan 🌲, Tyler 🐊. Each member's emoji is their avatar fallback and appears in the "who's seen it" matrix. The group may grow; nothing should hard-code five people.
 
-**Status:** Phases 1–6 (Foundation, Catalog & logging, Opinions, Together, Competition & social, Data & polish) built, plus a live multiplayer quiz, an onboarding/UI pass and a year in review. What's next lives in `docs/ROADMAP.md`. Live at marvel.1cy.tech. See "Build notes" at the end for what was decided while building.
+**Status:** Phases 1–6 (Foundation, Catalog & logging, Opinions, Together, Competition & social, Data & polish) built, plus a live multiplayer quiz, an onboarding/UI pass, a year in review and a "what should we watch?" picker. What's next lives in `docs/ROADMAP.md`. Live at marvel.1cy.tech. See "Build notes" at the end for what was decided while building.
 
 ## Decisions (settled — don't re-ask)
 
@@ -159,7 +159,7 @@ Fetch TMDB `watch/providers` per title/show for region US, cache in `provider_ca
 | `/t/:slug`               | Poster, details, where to stream, who's seen it, log watch / rewatch, rating + review, reviews (blurred), episodes checklist per season, add to list                                                |
 | `/leaderboards`          | Tabs above                                                                                                                                                                                          |
 | `/tiers`                 | Personal tier editor; `/tiers/group` group tier list; `/tiers/:user` someone else's (built)                                                                                                         |
-| `/lists`                 | Group queue; `/lists/polls` polls; `/lists/:user` someone's personal list (built)                                                                                                                   |
+| `/lists`                 | Group queue; `/lists/polls` polls; `/lists/pick` what should we watch; `/lists/:user` someone's personal list (built)                                                                               |
 | `/parties`               | Upcoming + past parties, RSVP, complete                                                                                                                                                             |
 | `/u/:user`               | Profile: emoji, stats, badges, recent watches, reviews, tier list link                                                                                                                              |
 | `/welcome`               | First-run tour after joining: name and emoji, catch up, where everything lives                                                                                                                      |
@@ -431,6 +431,14 @@ Each phase ends deployable. Write tests for watch logic (rollup, unchecking, % c
 - Endpoints: `GET /api/review/:year` (crew) and `GET /api/review/:year/:user` (member, username or placeholder id). Years from 1990 to the current UTC year; anything else is 404. `years` lists years with data plus the current one.
 - UI: `pages/Review.tsx` (lazy). The story route sits outside `Layout` (full screen, like `/welcome`): halftone tones red/gold/blue/ink, gold caption boxes, a page that has nothing to show is skipped. Tap the left third to go back and anywhere else to go on; arrow keys and Back/Next buttons work too; each page's `h1` takes focus. The last page draws a 1080×1350 PNG on a canvas (`review/shareCard.ts`, text and emoji only, since cross-origin posters would taint the canvas) and shares it with the Web Share API, or downloads it.
 - Entry points: `components/ReviewBanner.tsx` on every profile (always) and on Home during December and January; in January it shows the previous year.
+
+**What should we watch? (added after year in review)**
+
+- Pure ranking in `src/worker/together/pick.ts` (tested in `test/pick.test.ts`), loaded by `together/pick-load.ts`; `surprise()` (weighted draw from the top 5) is in `src/shared/pick.ts` so the page uses it too. `GET /api/pick?with=1,2&mode=fresh|rewatch&kind=movies|seasons|any&franchise=&max=` (query validated by `pickQuerySchema` via `parseQuery`), up to 24 results. Released only; things with an unknown length pass a length filter.
+- New to us: at least one of them hasn't seen it. Score = 3 × share of them seeing it fresh + (crew average shrunk toward the overall average with 2 prior ratings, minus that average) / 2 + 0.6 on the group queue + 0.4 per present member's own list (max 2) + 0.5 for the next season of a show they're all on − 2 × share who'd be lost (haven't seen the season before). Rewatch: all of them have seen it; ranked by their own ratings (shrunk crew average if none), plus small nudges.
+- UI `pages/Pick.tsx` (lazy): who's watching, mode, kind, franchise and "Under 2½ hours" all live in the URL. Each pick lists its reasons; "Surprise me" slows down over 14 flips (instant with reduced motion). The top 3 are ticked for "Poll the crew" (2–10), which creates a poll titled "What should we watch?". Linked from Home's With the crew, the queue heading, and a Pick tab in `ListTabs`.
+- `group`, `pick` and `polls` are reserved usernames (`RESERVED_USERNAMES` in `schemas.ts`), since they're pages under `/lists/` and `/tiers/`.
+- `ListTabs` is `relative`: its `sr-only` labels are absolutely positioned and would otherwise stretch the page past a phone's width.
 
 **Import**
 

@@ -656,3 +656,39 @@ export type CrewYearReview = {
 	superlatives: Array<Superlative>;
 	people: Array<{ userId: number; logged: number; minutes: number; percent: number }>;
 };
+
+// ---------- What should we watch? ----------
+
+export const PICK_MODES = ["fresh", "rewatch"] as const;
+// fresh: at least one of them hasn't seen it. rewatch: all of them have.
+export type PickMode = (typeof PICK_MODES)[number];
+export const PICK_KINDS = ["movies", "seasons", "any"] as const;
+// movies: movies, One-Shots and specials. seasons: seasons of shows.
+export type PickKind = (typeof PICK_KINDS)[number];
+
+export type PickResult = {
+	item: CatalogItem;
+	// Runtime, or a season's total; null when unknown.
+	minutes: number | null;
+	score: number;
+	// Of the people watching.
+	seenBy: Array<number>;
+	unseenBy: Array<number>;
+	// Everyone's ratings (stars 1-10), and just the people watching.
+	rating: { average: number; count: number } | null;
+	theirRating: { average: number; count: number } | null;
+	topRater: { userId: number; stars: number } | null;
+	onQueue: boolean;
+	// People watching who have it on their own list.
+	listedBy: Array<number>;
+	// A later season that everyone who hasn't seen it can follow.
+	nextSeason: boolean;
+	// People watching who haven't seen the season before this one.
+	needsEarlier: Array<number>;
+};
+
+export type PickPage = {
+	members: Array<Member>;
+	present: Array<number>;
+	results: Array<PickResult>;
+};
