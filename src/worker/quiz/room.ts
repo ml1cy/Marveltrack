@@ -521,7 +521,7 @@ export class QuizRoom extends DurableObject<Env> {
 		if (saved) {
 			// Quiz badges, then the result (and any badges) to Discord.
 			await afterMutation(
-				this.env.DB,
+				this.env,
 				room.players.map((p) => p.userId),
 			);
 		}

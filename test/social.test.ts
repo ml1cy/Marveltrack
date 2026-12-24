@@ -180,6 +180,7 @@ describe("discord formatting", () => {
 		id: 1,
 		type: "watched",
 		userId: 1,
+		groupId: null,
 		createdAt: 0,
 		item,
 		stars: null,

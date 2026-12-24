@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import type { ReactNode } from "react";
 import type { Me, MeResponse, MyGroup } from "../shared/api.ts";
 import { api, setCurrentGroup } from "./api.ts";
+import { forgetDevice } from "./push.ts";
 
 type AuthState = {
 	me: Me | null;
@@ -78,6 +79,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 	}, []);
 
 	const logout = useCallback(async () => {
+		// This device stops getting your notifications (the next person here might not be you).
+		await forgetDevice();
 		await api("POST", "/auth/logout");
 		setMe(null);
 	}, [setMe]);

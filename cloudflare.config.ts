@@ -57,6 +57,9 @@ export default defineConfig(({ mode }) => ({
 			TMDB_API_KEY: bindings.secret(),
 			// One-time code for /setup, where the first admin (Ijaz) picks a username and password.
 			SETUP_CODE: bindings.secret(),
+			// Push notifications: a P-256 key as JWK JSON, made by `npm run vapid` (see README).
+			// Push stays off until it's set.
+			VAPID_KEY: bindings.secret(),
 		},
 	},
 }));

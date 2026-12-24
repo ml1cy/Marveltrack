@@ -17,6 +17,7 @@ import { quizRoutes } from "./routes/quiz.ts";
 import { reviewRoutes } from "./routes/review.ts";
 import { chatRoutes } from "./routes/chat.ts";
 import { groupRoutes } from "./routes/groups.ts";
+import { pushRoutes } from "./routes/push.ts";
 import { socialRoutes } from "./routes/social.ts";
 import { afterMutation } from "./social/after.ts";
 
@@ -36,7 +37,7 @@ app.use(async (c, next) => {
 	if (c.req.method === "GET" || c.res.status >= 400) {
 		return;
 	}
-	const work = afterMutation(c.env.DB, c.var.touched);
+	const work = afterMutation(c.env, c.var.touched);
 	let waitUntil: ((p: Promise<unknown>) => void) | null = null;
 	try {
 		const ctx = c.executionCtx;
@@ -73,6 +74,7 @@ app.route("/", socialRoutes);
 app.route("/", reviewRoutes);
 app.route("/", chatRoutes);
 app.route("/", groupRoutes);
+app.route("/", pushRoutes);
 app.route("/", quizRoutes);
 
 app.notFound((c) => c.json({ error: "Not found" }, 404));

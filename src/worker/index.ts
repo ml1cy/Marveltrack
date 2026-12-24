@@ -3,11 +3,13 @@ export { ChatHub } from "./chat/hub.ts";
 export { QuizRoom } from "./quiz/room.ts";
 import { CRON_SYNC_BATCH, flipReleased, syncDue } from "./catalog/sync.ts";
 import { Tmdb } from "./import/tmdb.ts";
+import { sendPush } from "./social/after.ts";
 import { flushDiscord, sendPartyReminders } from "./social/discord.ts";
 import { awardBadges } from "./social/service.ts";
 import { closePolls } from "./together/service.ts";
 
 const DAILY = "17 9 * * *";
+const CRON_PUSH_BUDGET = 25;
 
 export default {
 	fetch: app.fetch,
@@ -25,7 +27,7 @@ export default {
 		}
 		// Every run (the daily one and every 15 minutes): upcoming titles whose date has come, a
 		// slice of the TMDB refresh (each title comes due about once a day), polls past their
-		// closing time, party reminders, and anything not yet posted to Discord.
+		// closing time, party reminders, anything not yet posted to Discord, and notifications.
 		await flipReleased(env.DB, now);
 		const tmdb = Tmdb.fromEnv(env);
 		if (tmdb) {
@@ -38,5 +40,7 @@ export default {
 		await closePolls(env.DB, undefined, now);
 		await sendPartyReminders(env.DB, now);
 		await flushDiscord(env.DB);
+		// Push notifications: new feed events, reminders, and anything left over from requests.
+		await sendPush(env, CRON_PUSH_BUDGET);
 	},
 } satisfies ExportedHandler<Env>;

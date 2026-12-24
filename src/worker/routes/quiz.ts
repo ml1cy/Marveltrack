@@ -6,6 +6,7 @@ import { requireUser } from "../auth/session.ts";
 import type { AppEnv } from "../env.ts";
 import { parseBody, parseId } from "../lib/http.ts";
 import { activeGroup } from "../groups/scope.ts";
+import { notifyQuizLobby } from "../push/events.ts";
 import { MEMBER_HEADER } from "../quiz/room.ts";
 import {
 	createGame,
@@ -41,7 +42,9 @@ export const quizRoutes = new Hono<AppEnv>()
 		if (!user) {
 			throw new HTTPException(401, { message: "Sign in required" });
 		}
-		const game = await createGame(c.env.DB, user.id, activeGroup(c).id, body);
+		const group = activeGroup(c);
+		const game = await createGame(c.env.DB, user.id, group.id, body);
+		await notifyQuizLobby(c.env.DB, game.code, user, group);
 		return c.json({ code: game.code }, 201);
 	})
 

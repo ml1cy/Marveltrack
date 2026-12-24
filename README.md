@@ -67,6 +67,24 @@ Open **Quiz**, pick a mode (Teams or Free-for-all), how many questions, how long
 
 Cast questions ("Who plays …?") need cast lists, which arrive with each title's next TMDB refresh (or press **Refresh everything** in Admin → Catalog).
 
+## Notifications
+
+Account → **Notifications** → **Turn on notifications** (or "Get notified" on Home). Each device is turned on separately; what you're told about applies to all of them:
+
+- Direct messages, new posts in discussions you follow (never the text, so nothing gets spoiled), and, if you turn it on, every message in your groups' rooms.
+- Watch parties: when one is planned, and a reminder about an hour before ones you're going to (or maybe going to, or hosting).
+- Polls opening and closing, someone opening a quiz lobby, something on the list coming out, friend requests and invitations to a group.
+
+Android (Chrome, Edge, Firefox, Samsung Internet) and desktop browsers work straight away. On iPhone and iPad, add the app to the Home Screen first (iOS 16.4 or later), open it from there, then turn them on. Signing out turns them off for that device.
+
+To turn notifications on for the server, set a VAPID key once (it identifies the server to the push services). This makes a new key and sends it straight to the secret, so it isn't saved anywhere else:
+
+```sh
+npm run --silent vapid | cf workers secrets update VAPID_KEY
+```
+
+Until it's set, the Notifications section says they aren't set up. Replacing the key later turns notifications off on every device until each person turns them on again.
+
 ## Installing on a phone
 
 Open the site, then: iPhone Safari → Share → **Add to Home Screen**; Android Chrome → menu → **Install app** (or the "Get the app" card on Home). It opens full-screen like an app. Offline it still opens, but lists and logging need a connection.
@@ -104,6 +122,7 @@ The domain must be a zone on the same Cloudflare account (status Active). The ap
 6. Set the secrets (each prompts for the value):
    - `cf workers secrets update SETUP_CODE`: a long random string only you know, e.g. from `openssl rand -base64 24`.
    - `cf workers secrets update TMDB_API_KEY`: optional, a TMDB "API Read Access Token" (v4) or v3 key from themoviedb.org → Settings → API.
+   - `npm run --silent vapid | cf workers secrets update VAPID_KEY`: optional, turns on push notifications (see Notifications above).
 7. Open `https://<your domain>/setup`, enter the setup code, and choose your username and password.
 8. **Admin → Import review**: match on TMDB (or import without it), check the flagged rows, then **Import titles**.
 9. **Admin → Members & invites**: make an invite link for each person and send it to them.

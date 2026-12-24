@@ -1,7 +1,8 @@
 import { useEffect, useRef } from "react";
-import { NavLink, Outlet, ScrollRestoration, useLocation } from "react-router";
+import { NavLink, Outlet, ScrollRestoration, useLocation, useSearchParams } from "react-router";
 import { useAuth } from "../auth.tsx";
 import { ChatProvider, useChatLive } from "../chat/live.tsx";
+import { syncSubscription } from "../push.ts";
 import { useOnline } from "../pwa.ts";
 import { GroupSwitcher, NoGroup, needsGroup } from "./groups.tsx";
 
@@ -77,9 +78,36 @@ function ChatButton() {
 	);
 }
 
+/**
+ * Notifications link to pages in a particular group (`?g=3`): switch to it if you're in it, then
+ * drop the parameter. Also re-sends this device's notification subscription now and then.
+ */
+function useNotificationLinks() {
+	const { me, groups, group, switchGroup } = useAuth();
+	const [params, setParams] = useSearchParams();
+	const wanted = Number(params.get("g"));
+	useEffect(() => {
+		if (!me || !params.has("g")) {
+			return;
+		}
+		if (groups.some((g) => g.id === wanted) && group?.id !== wanted) {
+			switchGroup(wanted);
+		}
+		const next = new URLSearchParams(params);
+		next.delete("g");
+		setParams(next, { replace: true, preventScrollReset: true });
+	}, [me, groups, group, wanted, params, setParams, switchGroup]);
+	useEffect(() => {
+		if (me) {
+			void syncSubscription().catch(() => undefined);
+		}
+	}, [me]);
+}
+
 function Shell() {
 	const { me, group } = useAuth();
 	const { pathname } = useLocation();
+	useNotificationLinks();
 	const online = useOnline();
 	const meLink = me ? [{ to: `/u/${me.username ?? me.id}`, label: "Me", icon: me.emoji }] : [];
 	const common = [

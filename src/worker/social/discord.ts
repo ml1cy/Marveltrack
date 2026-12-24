@@ -12,6 +12,7 @@ import { badgeByKey } from "../../shared/badges.ts";
 import type { QuizActivity } from "../../shared/quiz.ts";
 import { modeLabel } from "../../shared/quiz.ts";
 import { itemIndex, loadCatalogRecords, targetKey } from "../opinions/service.ts";
+import { notifyReminders } from "../push/service.ts";
 import { loadMembers } from "../watch/load.ts";
 import { loadActivity } from "./service.ts";
 
@@ -331,7 +332,7 @@ async function flushGroup(d1: D1Database, groupId: number, fetcher: typeof fetch
 	return embeds.length;
 }
 
-/** Reminds the channel about parties starting within the next 75 minutes, once each. */
+/** Reminds about parties starting within the next 75 minutes, once each: the channel and devices. */
 export async function sendPartyReminders(
 	d1: D1Database,
 	now = Date.now(),
@@ -346,6 +347,8 @@ export async function sendPartyReminders(
 		)
 		.bind(now, now + REMINDER_WINDOW_MS)
 		.all<PartyReminder>();
+	// Members who turned on notifications get one too, whether or not the group uses Discord.
+	await notifyReminders(d1, results, now);
 	// Each group's reminders go to its own channel.
 	let posted = 0;
 	for (const [groupId, parties] of Map.groupBy(results, (p) => p.groupId ?? 0)) {

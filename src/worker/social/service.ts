@@ -1,6 +1,7 @@
 // Badges, leaderboards and the activity feed: loaders and the badge awarder.
 import { z } from "zod";
 import type {
+	ActivityType,
 	ActivityEvent,
 	BadgeRow,
 	EarnedBadge,
@@ -558,6 +559,7 @@ function parsePayload(raw: string | null) {
 type ActivityRow = {
 	id: number;
 	userId: number | null;
+	groupId: number | null;
 	type: string;
 	targetType: string | null;
 	targetId: number | null;
@@ -580,7 +582,9 @@ type ActivityRow = {
 export type FeedScope =
 	| { group: number }
 	| { user: number; viewerGroups: ReadonlyArray<number> }
-	| { friendsOf: number };
+	| { friendsOf: number }
+	// Jobs only (push notifications): every group's events of these types.
+	| { types: ReadonlyArray<ActivityType> };
 
 export async function loadActivity(
 	d1: D1Database,
@@ -610,6 +614,9 @@ export async function loadActivity(
 		where.push(
 			`user_id = ?${binds.length} AND (group_id IS NULL${groups.length ? ` OR group_id IN (${groups.join(", ")})` : ""})`,
 		);
+	} else if ("types" in scope) {
+		const types = scope.types.filter((t) => isActivityType(t));
+		where.push(types.length ? `type IN (${types.map((t) => `'${t}'`).join(", ")})` : "0");
 	} else {
 		binds.push(scope.friendsOf);
 		const me = `?${binds.length}`;
@@ -620,8 +627,8 @@ export async function loadActivity(
 	binds.push(opts.limit + 1);
 	const { results } = await d1
 		.prepare(
-			`SELECT id, user_id AS userId, type, target_type AS targetType, target_id AS targetId,
-				payload, created_at AS createdAt FROM activity
+			`SELECT id, user_id AS userId, group_id AS groupId, type, target_type AS targetType,
+				target_id AS targetId, payload, created_at AS createdAt FROM activity
 			${where.length ? `WHERE ${where.join(" AND ")}` : ""}
 			ORDER BY id ${opts.after === undefined ? "DESC" : "ASC"} LIMIT ?${binds.length}`,
 		)
@@ -671,6 +678,7 @@ export async function loadActivity(
 				id: row.id,
 				type: row.type,
 				userId: row.userId,
+				groupId: row.groupId,
 				createdAt: row.createdAt,
 				item: itemFor(row),
 				stars: payload.stars ?? null,

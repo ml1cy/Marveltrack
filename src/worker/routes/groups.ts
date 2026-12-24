@@ -19,7 +19,8 @@ import {
 	newGroupSchema,
 } from "../../shared/schemas.ts";
 import { LIMITS, hit } from "../auth/rate-limit.ts";
-import { requireUser } from "../auth/session.ts";
+import { currentUser, requireUser } from "../auth/session.ts";
+import { notifyFriend, notifyGroupAsk } from "../push/events.ts";
 import type { AppEnv } from "../env.ts";
 import {
 	acceptFriend,
@@ -147,7 +148,9 @@ export const groupRoutes = new Hono<AppEnv>()
 	// Asking a friend to join (they accept or decline from their groups page).
 	.post("/groups/:id/requests", requireUser, async (c) => {
 		const { userId } = await parseBody(c, groupAddSchema);
-		await askToJoin(c.env.DB, actor(c), parseId(c.req.param("id")), userId);
+		const groupId = parseId(c.req.param("id"));
+		await askToJoin(c.env.DB, actor(c), groupId, userId);
+		await notifyGroupAsk(c.env.DB, currentUser(c), userId, groupId);
 		return c.json({ ok: true }, 201);
 	})
 
@@ -214,11 +217,19 @@ export const groupRoutes = new Hono<AppEnv>()
 		const me = actor(c);
 		const { username } = await parseBody(c, friendRequestSchema);
 		await limited(c, `friend-ask:${me.id}`, LIMITS.friendRequestPerUser);
-		return c.json(await requestFriend(c.env.DB, me.id, username), 201);
+		const result = await requestFriend(c.env.DB, me.id, username);
+		if (result.created) {
+			await notifyFriend(c.env.DB, "asked", currentUser(c), result.userId);
+		} else if (result.accepted) {
+			await notifyFriend(c.env.DB, "accepted", currentUser(c), result.userId);
+		}
+		return c.json({ userId: result.userId, relation: result.relation }, 201);
 	})
 
 	.post("/friends/:userId/accept", requireUser, async (c) => {
-		await acceptFriend(c.env.DB, actor(c).id, parseId(c.req.param("userId")));
+		const other = parseId(c.req.param("userId"));
+		await acceptFriend(c.env.DB, actor(c).id, other);
+		await notifyFriend(c.env.DB, "accepted", currentUser(c), other);
 		return c.json({ ok: true });
 	})
 

@@ -16,6 +16,7 @@ import {
 	RSVP_CHOICES,
 	TIERS,
 	isFranchise,
+	PUSH_KINDS,
 } from "./api.ts";
 import type { Franchise } from "./api.ts";
 import { QUIZ_MODES, QUIZ_ROUNDS, QUIZ_SECONDS, QUIZ_SOURCES } from "./quiz.ts";
@@ -381,3 +382,21 @@ export const friendRequestSchema = z.object({
 });
 
 export const joinGroupSchema = z.object({ token: z.string().min(16).max(128) });
+
+// ---------- Push notifications ----------
+
+const pushKey = (bytes: number) =>
+	z
+		.string()
+		.regex(/^[\w-]+={0,2}$/)
+		.refine((s) => Math.floor((s.replace(/=+$/, "").length * 3) / 4) === bytes, "Bad key length");
+
+export const pushSubscribeSchema = z.object({
+	endpoint: z.url({ protocol: /^https$/ }).max(2000),
+	keys: z.object({ p256dh: pushKey(65), auth: pushKey(16) }),
+	label: z.string().trim().max(60).optional(),
+});
+
+export const pushEndpointSchema = z.object({ endpoint: z.string().max(2000) });
+
+export const pushPrefsSchema = z.partialRecord(z.enum(PUSH_KINDS), z.boolean());

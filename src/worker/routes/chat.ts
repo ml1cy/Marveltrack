@@ -10,7 +10,7 @@ import {
 	chatReadSchema,
 } from "../../shared/schemas.ts";
 import { LIMITS, hit } from "../auth/rate-limit.ts";
-import { requireUser } from "../auth/session.ts";
+import { currentUser, requireUser } from "../auth/session.ts";
 import { CHAT_MEMBER_HEADER, chatHub } from "../chat/hub.ts";
 import { audience } from "../chat/rules.ts";
 import type { Viewer } from "../chat/service.ts";
@@ -27,6 +27,7 @@ import {
 import type { AppEnv } from "../env.ts";
 import { groupMemberIds } from "../groups/scope.ts";
 import { background } from "../lib/background.ts";
+import { notifyChat } from "../push/events.ts";
 import { parseBody, parseId, parseQuery } from "../lib/http.ts";
 
 function viewer(c: Context<AppEnv>): Viewer {
@@ -78,6 +79,7 @@ export const chatRoutes = new Hono<AppEnv>()
 		}
 		const message = await postMessage(c.env.DB, me, c.req.param("ref"), body);
 		await pushMessage(c, "message", message);
+		await notifyChat(c.env.DB, message, currentUser(c), c.var.group);
 		return c.json<{ message: ChatMessage }>({ message }, 201);
 	})
 

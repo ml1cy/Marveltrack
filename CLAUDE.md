@@ -8,7 +8,7 @@ A private web app where five friends track which Marvel movies, shows, One-Shots
 
 **Owner / first admin:** Ijaz (🥷🏿). **Members:** Lucas 🥬, Chuck 🏈, Ijaz 🥷🏿, Evan 🌲, Tyler 🐊. Each member's emoji is their avatar fallback and appears in the "who's seen it" matrix. The group may grow; nothing should hard-code five people.
 
-**Status:** Phases 1–6 (Foundation, Catalog & logging, Opinions, Together, Competition & social, Data & polish) built, plus a live multiplayer quiz, an onboarding/UI pass, a year in review, a "what should we watch?" picker, chat, and friend groups with a friends system. What's next lives in `docs/ROADMAP.md`. Live at marvel.1cy.tech. See "Build notes" at the end for what was decided while building.
+**Status:** Phases 1–6 (Foundation, Catalog & logging, Opinions, Together, Competition & social, Data & polish) built, plus a live multiplayer quiz, an onboarding/UI pass, a year in review, a "what should we watch?" picker, chat, friend groups with a friends system, and push notifications. What's next lives in `docs/ROADMAP.md`. Live at marvel.1cy.tech. See "Build notes" at the end for what was decided while building.
 
 ## Decisions (settled — don't re-ask)
 
@@ -44,7 +44,7 @@ A private web app where five friends track which Marvel movies, shows, One-Shots
 - **Jobs:** Cron Trigger daily: refresh TMDB metadata + watch providers, flip upcoming titles to released, evaluate streak badges.
 - **Drag-and-drop (tier lists, queues):** dnd-kit.
 
-Secrets: `TMDB_API_KEY`, `SESSION_SECRET`, email provider key if Resend, `DISCORD_WEBHOOK_URL` (or stored in `settings` table, admin-editable).
+Secrets: `TMDB_API_KEY`, `SESSION_SECRET`, email provider key if Resend, `DISCORD_WEBHOOK_URL` (or stored in `settings` table, admin-editable). Built: `SETUP_CODE`, `TMDB_API_KEY`, `VAPID_KEY` (push notifications); Discord lives in `settings`.
 
 ## Auth flow
 
@@ -170,6 +170,7 @@ Fetch TMDB `watch/providers` per title/show for region US, cache in `provider_ca
 | `/quiz`, `/quiz/:code`   | Live trivia: open games, new game, recent results; the game screen (lobby, questions, results, rematch)                                                                                             |
 | `/groups`, `/groups/:id` | Your groups and requests to join, start a group; one group's people, roles, invite links, add friends, name/emoji, Discord, leave/delete                                                            |
 | `/friends`               | Find someone by exact username, friend requests, your friends (message, unfriend), what friends are up to                                                                                           |
+| `/account`               | Name and emoji, install the app, notifications (this device, what to be told about, other devices), password, sign out                                                                              |
 | `/admin`                 | Invites & roles, catalog editor (add/edit titles, orders, TMDB match), import review, quiz questions                                                                                                |
 
 ## Importing the original list
@@ -466,6 +467,19 @@ Each phase ends deployable. Write tests for watch logic (rollup, unchecking, % c
 - Invite links: new people sign up through them and land in the link's group (`joined` activity there; display name defaults to the username). Someone already signed in uses `POST /api/auth/invite/join` to join the group (the Join page shows "Join <group>?"). The preview includes `group`.
 - Emoji uniqueness only applies among people who share a group with you. `friends` is a reserved username.
 - UI: `components/groups.tsx` has the header `GroupSwitcher` (emoji, plus the name from `sm`; its sheet is portalled to `body` because the header's backdrop blur traps fixed children) and `NoGroup`, shown in place of group-only pages (`needsGroup`) and at the top of Home for someone in no group. `pages/Groups.tsx` (lazy: `/groups`, `/groups/:id`) and `pages/Friends.tsx` (lazy: `/friends`); `components/DiscordSettings.tsx` is the per-group Discord panel. Profiles show Add friend / Accept / Friends (`Profile.relation`). On phones the brand shortens to "Marvel" under 400 px.
+
+**Push notifications (added after groups)**
+
+- Web Push with no library: `push/webpush.ts` does VAPID (ES256 JWT, `aud` = the push service's origin, `sub` = the `site_url` setting) and aes128gcm encryption (RFC 8291) with WebCrypto. Checked against `http_ece` and a JWT verifier once; `test/push.test.ts` decrypts every message the way a browser would. workers-types calls the ECDH peer key `$public`; the runtime wants `public` (`ecdhWith`).
+- The key is the `VAPID_KEY` secret: a P-256 private JWK, made by `npm run --silent vapid | cf workers secrets update VAPID_KEY`. Without it push is off (`GET /api/push` says `enabled: false`, the outbox is emptied). Replacing it orphans every device.
+- Migration `0010_push` adds `push_subscriptions` (one row per browser: endpoint unique, p256dh, auth, a label guessed from the user agent, `last_ok_at`; 10 per member, newest kept; an endpoint that signs in as someone else moves to them), `push_outbox` (one row per member and message: payload JSON, `expires_at`, `claimed_at`) and `users.push_prefs` (JSON; null = `PUSH_DEFAULTS`).
+- Kinds (`PUSH_KINDS` in `api.ts`): dms, threads, crew (off by default), parties, polls, quiz, releases, friends. `notify(d1, kind, userIds, notice, { ttl, urgency, topic })` (`push/service.ts`) only queues, for recipients with a device and that kind on, in one INSERT…SELECT; it never throws. The actor is left out by the caller.
+- Where they come from: group events already in the feed (party_scheduled, poll_opened, poll_closed, released) via a global cursor `push_cursor` claimed with compare-and-set like Discord (`collectFeed`; the first run starts at the latest event). Straight from routes (`push/events.ts`): DMs (text, or "Sent a spoiler"), the group room, followed title/season discussions (never the text: it could spoil), quiz lobbies (`ttl` 10 min), friend requests (only when a new request row is made) and accepts, group requests. Party reminders: `sendPartyReminders` claims each party once (`reminded_at`, with or without Discord) and `notifyReminders` tells the host and RSVPs going/maybe.
+- Sending: `flushPush` claims outbox rows (stale claims after 2 min), fans out to each device, and sends up to a budget of fetches (20 after a request, 25 in the cron; the Free plan allows 50 subrequests), handing the rest back for next time. One VAPID token per push service per flush. 2xx updates `last_ok_at`, 404/410 deletes the device, anything else is dropped (logged by status only). Expired rows are deleted. It runs in `afterMutation` (`sendPush`: collect, then flush) and at the end of every cron run. `POST /api/push/test` (10 per 15 min) sends to your own devices straight away.
+- Endpoints: `GET /api/push` (enabled, public key, prefs, devices incl. endpoints), `POST /api/push/subscriptions` (only https endpoints on FCM, Mozilla, Apple or Windows push hosts; records `site_url`), `POST /api/push/subscriptions/remove` (by endpoint: this device), `DELETE /api/push/subscriptions/:id` (own only), `PUT /api/push/prefs` (partial), `POST /api/push/test`.
+- What a device gets (`PushMessage`): kind, title, body, url, tag, optional `when`. `public/sw.js` replaces `{when}` in the body with the time in the device's own zone ("today at 8:00 PM", "Sat at …"), always shows a notification (Safari drops subscriptions that push silently), uses the tag (renotify on), icon and a monochrome `badge-96.png`, and on tap focuses an open window and navigates, or opens one. `pushsubscriptionchange` re-sends the new subscription. Links carry `?g=<group>`; `Layout` switches to that group if you're in it and drops the parameter.
+- Client: `src/client/push.ts` (support: needs the production service worker, and on iOS the installed app; `turnOn` asks permission from a tap and subscribes, replacing a subscription made with another key; `turnOff`; a once-a-day re-send of the current subscription; signing out forgets the device first, with a 3 s cap). `components/Notifications.tsx`: the Account section (state line, Turn on / Send a test / Turn off, kind checkboxes for all devices, other devices with Remove) and Home's dismissible "Get notified" card (only when the permission is still undecided).
+- Browser checks need full Chromium (`chromium.launch({ channel: "chromium" })`): the headless shell always reports notifications as denied. Push can't subscribe headless; stub `PushManager` and deliver to the worker with CDP `ServiceWorker.deliverPushMessage`. `vp preview` serves the production build (its local D1 is a different file from `cf dev`'s).
 
 **Import**
 

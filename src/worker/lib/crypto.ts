@@ -11,10 +11,23 @@ export async function sha256Hex(value: string): Promise<string> {
 	return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function base64url(buf: Uint8Array): string {
+export function base64url(buf: Uint8Array): string {
 	let s = "";
 	for (const b of buf) {
 		s += String.fromCharCode(b);
 	}
 	return btoa(s).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+}
+
+/** Decodes base64url (padding optional); throws on anything else. */
+export function fromBase64url(text: string): Uint8Array<ArrayBuffer> {
+	if (!/^[\w-]*={0,2}$/.test(text)) {
+		throw new Error("Not base64url");
+	}
+	const raw = atob(text.replaceAll("-", "+").replaceAll("_", "/").replace(/=+$/, ""));
+	const out = new Uint8Array(raw.length);
+	for (let i = 0; i < raw.length; i++) {
+		out[i] = raw.charCodeAt(i);
+	}
+	return out;
 }

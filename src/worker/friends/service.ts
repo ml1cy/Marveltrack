@@ -108,7 +108,7 @@ export async function requestFriend(
 	viewerId: number,
 	username: string,
 	now = Date.now(),
-): Promise<{ userId: number; relation: FriendRelation }> {
+): Promise<{ userId: number; relation: FriendRelation; created?: boolean; accepted?: boolean }> {
 	const found = await findPerson(d1, viewerId, username);
 	if (!found.person) {
 		throw new HTTPException(404, { message: "Nobody has that username" });
@@ -119,18 +119,18 @@ export async function requestFriend(
 	}
 	if (found.relation === "incoming") {
 		await acceptFriend(d1, viewerId, other, now);
-		return { userId: other, relation: "friend" };
+		return { userId: other, relation: "friend", accepted: true };
 	}
 	if (found.relation === "none") {
 		const [low, high] = pair(viewerId, other);
-		await d1
+		const res = await d1
 			.prepare(
 				`INSERT INTO friendships (user_low, user_high, requested_by, status, created_at)
 				VALUES (?1, ?2, ?3, 'pending', ?4) ON CONFLICT DO NOTHING`,
 			)
 			.bind(low, high, viewerId, now)
 			.run();
-		return { userId: other, relation: "outgoing" };
+		return { userId: other, relation: "outgoing", created: res.meta.changes > 0 };
 	}
 	return { userId: other, relation: found.relation };
 }

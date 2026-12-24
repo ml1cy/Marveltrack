@@ -37,6 +37,8 @@ export const users = sqliteTable("users", {
 	// Onboarding: first saved catch-up, and when the "Get started" checklist was hidden.
 	caughtUpAt: integer("caught_up_at", { mode: "timestamp_ms" }),
 	checklistHiddenAt: integer("checklist_hidden_at", { mode: "timestamp_ms" }),
+	// Which push notifications they want, JSON (see PUSH_KINDS); null = the defaults.
+	pushPrefs: text("push_prefs"),
 	createdAt: createdAt(),
 });
 
@@ -626,3 +628,40 @@ export const chatReads = sqliteTable(
 	},
 	(t) => [primaryKey({ columns: [t.userId, t.thread] })],
 );
+
+// ---------- Push notifications ----------
+
+// One row per device (browser) that turned notifications on. The endpoint is the push service's
+// URL for that browser; p256dh and auth are its keys, which messages are encrypted to.
+export const pushSubscriptions = sqliteTable(
+	"push_subscriptions",
+	{
+		id: integer("id").primaryKey({ autoIncrement: true }),
+		userId: integer("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		endpoint: text("endpoint").notNull().unique(),
+		p256dh: text("p256dh").notNull(),
+		auth: text("auth").notNull(),
+		// "iPhone", "Chrome on Android"…, guessed from the browser when it subscribed.
+		label: text("label"),
+		createdAt: createdAt(),
+		lastOkAt: integer("last_ok_at", { mode: "timestamp_ms" }),
+	},
+	(t) => [index("push_subscriptions_user_idx").on(t.userId)],
+);
+
+// Notifications waiting to go out, one per member. Sent right after the change that made them
+// (up to a budget per request) and by the cron every 15 minutes; dropped once past expires_at.
+export const pushOutbox = sqliteTable("push_outbox", {
+	id: integer("id").primaryKey({ autoIncrement: true }),
+	userId: integer("user_id")
+		.notNull()
+		.references(() => users.id, { onDelete: "cascade" }),
+	// JSON: the notification (title, body, url, tag) and how to send it (ttl, urgency, topic).
+	payload: text("payload").notNull(),
+	createdAt: createdAt(),
+	expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+	// Set while a flush is sending it, so overlapping flushes don't send it twice.
+	claimedAt: integer("claimed_at", { mode: "timestamp_ms" }),
+});

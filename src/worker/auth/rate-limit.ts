@@ -38,4 +38,6 @@ export const LIMITS = {
 	// to guess through usernames.
 	friendLookupPerUser: { limit: 30, windowMs: WINDOW },
 	friendRequestPerUser: { limit: 20, windowMs: 60 * 60_000 },
+	// "Send a test" notification.
+	pushTestPerUser: { limit: 10, windowMs: 15 * 60_000 },
 } as const;

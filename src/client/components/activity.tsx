@@ -40,7 +40,10 @@ function QuizSentence({ quiz, members }: { quiz: QuizActivity; members: Array<Me
 			.map((p) => p.userId);
 	const label = modeLabel(quiz.mode, [team(0).length, team(1).length]);
 	const game = (
-		<Link to="/quiz" className="text-gold hover:underline">
+		<Link
+			to="/quiz"
+			className="text-gold underline decoration-gold/40 underline-offset-2 hover:decoration-gold"
+		>
 			{label === "Free-for-all" ? "free-for-all quiz" : `${label} quiz`}
 		</Link>
 	);
@@ -131,7 +134,10 @@ function Sentence({ event, members }: { event: ActivityEvent; members: Array<Mem
 			return (
 				<>
 					{who} planned a{" "}
-					<Link to={`/parties#party-${event.partyId ?? ""}`} className="text-gold hover:underline">
+					<Link
+						to={`/parties#party-${event.partyId ?? ""}`}
+						className="text-gold underline decoration-gold/40 underline-offset-2 hover:decoration-gold"
+					>
 						watch party
 					</Link>{" "}
 					for {item}
@@ -153,7 +159,10 @@ function Sentence({ event, members }: { event: ActivityEvent; members: Array<Mem
 			return (
 				<>
 					{who} opened a{" "}
-					<Link to="/lists/polls" className="text-gold hover:underline">
+					<Link
+						to="/lists/polls"
+						className="text-gold underline decoration-gold/40 underline-offset-2 hover:decoration-gold"
+					>
 						poll
 					</Link>
 					{event.question && <>: “{event.question}”</>}

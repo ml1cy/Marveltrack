@@ -11,6 +11,7 @@ export default defineConfig({
 					TEST_MIGRATIONS: await readD1Migrations(path.join(import.meta.dirname, "migrations")),
 					SETUP_CODE: "test-setup-code",
 					TMDB_API_KEY: "",
+					VAPID_KEY: "",
 				},
 			},
 		})),

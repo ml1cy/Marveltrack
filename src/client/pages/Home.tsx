@@ -13,6 +13,7 @@ import { api, send, tmdbImage } from "../api.ts";
 import { useAuth } from "../auth.tsx";
 import { ActivityFeed } from "../components/activity.tsx";
 import { InstallCard } from "../components/InstallCard.tsx";
+import { NotifyCard } from "../components/Notifications.tsx";
 import { NoGroup } from "../components/groups.tsx";
 import { ReviewBanner, isReviewSeason } from "../components/ReviewBanner.tsx";
 import { ItemRow, formatDateTime, fromNow, itemKey, itemLabel } from "../components/items.tsx";
@@ -85,6 +86,7 @@ export function Home() {
 			)}
 
 			<InstallCard dismissible />
+			<NotifyCard />
 
 			{group && (
 				<Card>

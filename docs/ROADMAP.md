@@ -33,14 +33,17 @@ A live crew room, direct messages, and a discussion on every movie and season (b
 
 Separate friend groups (each with its own queue, polls, parties, leaderboards, feed, chat, quiz lobby, picker and year in review), group admins with invite links, and friends found by exact username who can see each other, message, follow a friends feed and add each other to groups. Strangers can't see each other. The existing crew became the first group.
 
+## Done: push notifications
+
+Web Push on every device a member turns it on for: direct messages, followed discussions (no text, so no spoilers), group rooms (off by default), parties planned and an hour-before reminder, polls opening and closing, quiz lobbies, new releases, friend requests and group invitations. Each kind can be turned off, and the time in a reminder shows in the phone's own time zone. No libraries: encryption and VAPID signing use WebCrypto.
+
 ## Next up
 
-| Feature                              | Why                                                                                                                                                                                                                                    | Size |
-| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
-| **Push notifications**               | Party reminders, poll closing, "Chuck started a quiz", new releases. Web Push works on Android and on iPhones once the app is installed (iOS 16.4+). Needs VAPID keys as Worker secrets, a subscriptions table and per-member settings | M    |
-| **Release calendar**                 | Upcoming titles with countdowns (Secret Wars) and a "remind me" that turns into a party                                                                                                                                                | S    |
-| **Tier list: unwatched in the tray** | Show unwatched items faded with "Mark watched", so ranking and logging happen in one place                                                                                                                                             | S    |
-| **Head to head**                     | Compare two members: overlap, what one has seen that the other hasn't, rating agreement, tier list differences                                                                                                                         | S    |
+| Feature                              | Why                                                                                                            | Size |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------- | ---- |
+| **Release calendar**                 | Upcoming titles with countdowns (Secret Wars) and a "remind me" that turns into a party                        | S    |
+| **Tier list: unwatched in the tray** | Show unwatched items faded with "Mark watched", so ranking and logging happen in one place                     | S    |
+| **Head to head**                     | Compare two members: overlap, what one has seen that the other hasn't, rating agreement, tier list differences | S    |
 
 ## Later
 

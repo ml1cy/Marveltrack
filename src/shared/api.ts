@@ -495,6 +495,8 @@ export type ActivityEvent = {
 	id: number;
 	type: ActivityType;
 	userId: number | null;
+	// Null for personal events (watches, ratings, badges…) and releases.
+	groupId: number | null;
 	createdAt: number;
 	item: TierItem | null;
 	stars: number | null;
@@ -841,4 +843,60 @@ export type FriendsPage = {
 export type FoundPerson = {
 	person: { id: number; username: string; displayName: string; emoji: string } | null;
 	relation: FriendRelation;
+};
+
+// ---------- Push notifications ----------
+
+/** What a member can be notified about; each can be turned off. */
+export const PUSH_KINDS = [
+	"dms",
+	"threads",
+	"crew",
+	"parties",
+	"polls",
+	"quiz",
+	"releases",
+	"friends",
+] as const;
+export type PushKind = (typeof PUSH_KINDS)[number];
+export type PushPrefs = Record<PushKind, boolean>;
+
+// The group room can be busy, so it starts off; everything else starts on.
+export const PUSH_DEFAULTS: PushPrefs = {
+	dms: true,
+	threads: true,
+	crew: false,
+	parties: true,
+	polls: true,
+	quiz: true,
+	releases: true,
+	friends: true,
+};
+
+export type PushDevice = {
+	id: number;
+	label: string | null;
+	// Lets the page tell which row is the device it's running on.
+	endpoint: string;
+	createdAt: number;
+	lastOkAt: number | null;
+};
+
+/** GET /api/push */
+export type PushSettings = {
+	// False until the VAPID_KEY secret is set.
+	enabled: boolean;
+	publicKey: string | null;
+	prefs: PushPrefs;
+	devices: Array<PushDevice>;
+};
+
+/** What the service worker receives. `{when}` in the body is replaced with `when`, in local time. */
+export type PushMessage = {
+	kind: PushKind | "test";
+	title: string;
+	body: string;
+	url: string;
+	tag?: string;
+	when?: number;
 };

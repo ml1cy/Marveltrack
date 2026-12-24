@@ -19,7 +19,7 @@ export function InstallCard({ dismissible = false }: { dismissible?: boolean }) 
 	return (
 		<Card className="flex flex-wrap items-center gap-3">
 			<img src="/icon-192.png" alt="" width={44} height={44} className="size-11 rounded-xl" />
-			<div className="min-w-0 flex-1 text-sm">
+			<div className="min-w-48 flex-1 text-sm">
 				<h2 className="font-semibold">Get the app</h2>
 				{state === "installed" && <p className="text-muted">Installed. You're using the app.</p>}
 				{state === "prompt" && (

@@ -1,4 +1,5 @@
 import { InstallCard } from "../components/InstallCard.tsx";
+import { NotificationSettings } from "../components/Notifications.tsx";
 import { Link } from "react-router";
 import { useState } from "react";
 import type { FormEvent } from "react";
@@ -71,6 +72,7 @@ export function Account() {
 				</div>
 			</Card>
 			<InstallCard />
+			<NotificationSettings />
 			<Card>
 				<h2 className="mb-3 font-semibold">Change password</h2>
 				<form onSubmit={submit} className="max-w-sm space-y-4">
