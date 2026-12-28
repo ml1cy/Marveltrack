@@ -38,7 +38,7 @@ export function PollsPage() {
 			<Heading sub="Can't agree? Vote on it. One vote each; change it any time until it closes.">
 				Polls
 			</Heading>
-			{data && <ListTabs members={data.members} />}
+			<ListTabs />
 			<ErrorNote error={error} />
 			{!data && !error && <Spinner />}
 			{data && (
@@ -60,9 +60,14 @@ export function PollsPage() {
 					{data.open.length === 0 && !creating && (
 						<Card className="text-center text-sm text-muted">No open polls right now.</Card>
 					)}
-					{data.open.map((p) => (
-						<PollCard key={p.id} poll={p} members={data.members} onChanged={reload} />
-					))}
+					{data.open.length > 0 && (
+						<section className="space-y-3">
+							<h2 className="text-base font-semibold">Open</h2>
+							{data.open.map((p) => (
+								<PollCard key={p.id} poll={p} members={data.members} onChanged={reload} />
+							))}
+						</section>
+					)}
 
 					{data.closed.length > 0 && (
 						<section className="space-y-3">
@@ -123,7 +128,7 @@ function NewPoll({
 
 	return (
 		<Card className="space-y-4">
-			<h2 className="font-display text-2xl tracking-wide uppercase">New poll</h2>
+			<h2 className="text-lg font-semibold">New poll</h2>
 			<div className="space-y-1">
 				<label htmlFor="poll-question" className="text-sm font-medium">
 					Question
@@ -277,71 +282,73 @@ function PollCard({
 				{open ? <Pill tone="green">open</Pill> : <Pill>closed</Pill>}
 			</div>
 
-			<ul className="space-y-2" role={open ? "radiogroup" : undefined} aria-label={poll.question}>
-				{poll.options.map((o) => {
-					const pct = total ? Math.round((o.votes.length / total) * 100) : 0;
-					const mine = poll.myVote === o.id;
-					const won = winner?.id === o.id;
-					const ahead = open && o.votes.length > 0 && o.votes.length === leading;
-					const body = (
-						<>
-							<span
-								aria-hidden
-								className={`absolute inset-y-0 left-0 rounded-lg ${won ? "bg-gold/25" : mine ? "bg-hero/30" : "bg-panel-2"}`}
-								style={{ width: `${pct}%` }}
-							/>
-							<span className="relative flex items-center gap-3">
-								<Poster
-									path={o.item.posterPath}
-									name={itemLabel(o.item)}
-									size="w92"
-									className="w-8 shrink-0 rounded text-[7px] [&>span]:text-[8px]"
+			<div role={open ? "radiogroup" : undefined} aria-label={open ? poll.question : undefined}>
+				<ul className="space-y-2" aria-label={open ? undefined : poll.question}>
+					{poll.options.map((o) => {
+						const pct = total ? Math.round((o.votes.length / total) * 100) : 0;
+						const mine = poll.myVote === o.id;
+						const won = winner?.id === o.id;
+						const ahead = open && o.votes.length > 0 && o.votes.length === leading;
+						const body = (
+							<>
+								<span
+									aria-hidden
+									className={`absolute inset-y-0 left-0 rounded-lg ${won ? "bg-gold/25" : mine ? "bg-hero/30" : "bg-panel-2"}`}
+									style={{ width: `${pct}%` }}
 								/>
-								<span className="min-w-0 flex-1">
-									<span className="block truncate font-medium">
-										{won && "🏆 "}
-										{itemLabel(o.item)}
-										{ahead && <span className="sr-only"> (leading)</span>}
+								<span className="relative flex items-center gap-3">
+									<Poster
+										path={o.item.posterPath}
+										name={itemLabel(o.item)}
+										size="w92"
+										className="w-8 shrink-0 rounded text-[7px] [&>span]:text-[8px]"
+									/>
+									<span className="min-w-0 flex-1">
+										<span className="block truncate font-medium">
+											{won && "🏆 "}
+											{itemLabel(o.item)}
+											{ahead && <span className="sr-only"> (leading)</span>}
+										</span>
+										<span className="flex gap-0.5 text-sm" aria-label={`${o.votes.length} votes`}>
+											{o.votes.map((id) => (
+												<span key={id} title={byId.get(id)?.displayName} aria-hidden>
+													{byId.get(id)?.emoji}
+												</span>
+											))}
+										</span>
 									</span>
-									<span className="flex gap-0.5 text-sm" aria-label={`${o.votes.length} votes`}>
-										{o.votes.map((id) => (
-											<span key={id} title={byId.get(id)?.displayName} aria-hidden>
-												{byId.get(id)?.emoji}
-											</span>
-										))}
-									</span>
+									<span className="text-sm font-semibold tabular-nums">{pct}%</span>
+									{mine && <span className="sr-only">(your vote)</span>}
 								</span>
-								<span className="text-sm font-semibold tabular-nums">{pct}%</span>
-								{mine && <span className="sr-only">(your vote)</span>}
-							</span>
-						</>
-					);
-					return (
-						<li key={o.id}>
-							{open ? (
-								<button
-									type="button"
-									role="radio"
-									aria-checked={mine}
-									disabled={busy}
-									onClick={() =>
-										void run(() => send("POST", `/polls/${poll.id}/vote`, { optionId: o.id }))
-									}
-									className={`relative w-full overflow-hidden rounded-lg border p-2 text-left ${mine ? "border-hero" : "border-line hover:border-zinc-500"}`}
-								>
-									{body}
-								</button>
-							) : (
-								<div
-									className={`relative overflow-hidden rounded-lg border p-2 ${won ? "border-gold" : "border-line"}`}
-								>
-									{body}
-								</div>
-							)}
-						</li>
-					);
-				})}
-			</ul>
+							</>
+						);
+						return (
+							<li key={o.id}>
+								{open ? (
+									<button
+										type="button"
+										role="radio"
+										aria-checked={mine}
+										disabled={busy}
+										onClick={() =>
+											void run(() => send("POST", `/polls/${poll.id}/vote`, { optionId: o.id }))
+										}
+										className={`relative w-full overflow-hidden rounded-lg border p-2 text-left ${mine ? "border-hero" : "border-line hover:border-zinc-500"}`}
+									>
+										{body}
+									</button>
+								) : (
+									<div
+										className={`relative overflow-hidden rounded-lg border p-2 ${won ? "border-gold" : "border-line"}`}
+									>
+										{body}
+									</div>
+								)}
+							</li>
+						);
+					})}
+				</ul>
+			</div>
 
 			{!open && winner && poll.tied && (
 				<p className="text-xs text-muted">It was a tie; the option listed first wins.</p>

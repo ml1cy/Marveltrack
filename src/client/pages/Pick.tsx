@@ -328,7 +328,7 @@ export function PickPage() {
 			<Heading sub="Picks for the people watching, from what the crew has seen and rated.">
 				What should we watch?
 			</Heading>
-			{data && <ListTabs members={members} />}
+			<ListTabs />
 
 			<Card className="space-y-4">
 				<fieldset>
@@ -492,7 +492,7 @@ export function PickPage() {
 						</ol>
 					</section>
 
-					<div className="fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-20 px-4 sm:bottom-6">
+					<div className="fixed inset-x-0 bottom-[calc(var(--bar-bottom)+0.75rem)] z-20 px-4 lg:bottom-6 lg:left-64">
 						<div className="mx-auto flex max-w-3xl items-center gap-3 rounded-2xl border border-line bg-panel/95 p-3 shadow-xl backdrop-blur">
 							<p className="flex-1 text-sm">
 								<span className="font-semibold">{pollPicks.length} in the poll</span>

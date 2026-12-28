@@ -1,6 +1,13 @@
 @import "tailwindcss";
 @import "@fontsource/bebas-neue/400.css";
 
+/* Platform variants, from the data attributes src/client/platform.ts puts on <html>. */
+@custom-variant ios (&:where([data-shell="ios"], [data-shell="ios"] *));
+@custom-variant android (&:where([data-shell="android"], [data-shell="android"] *));
+@custom-variant desktop (&:where([data-shell="desktop"], [data-shell="desktop"] *));
+@custom-variant standalone (&:where([data-standalone], [data-standalone] *));
+@custom-variant touch (&:where([data-touch], [data-touch] *));
+
 @theme {
 	--color-ink: #0b0b10;
 	--color-panel: #15151d;
@@ -12,6 +19,50 @@
 	--color-hero-dark: #b3191c;
 	--color-gold: #ffb703;
 	--font-display: "Bebas Neue", "Impact", "Arial Narrow Bold", system-ui, sans-serif;
+}
+
+/*
+ * The app's top and bottom bars on phones and tablets, sized to each platform's conventions
+ * (iOS: 44 pt bar and 49 pt tab bar; Android: 64 dp app bar and 80 dp navigation bar), plus the
+ * notch / status bar and the home indicator. Pages that fill the screen (chat) or pin something
+ * above the tab bar use these. From the lg breakpoint the sidebar replaces both bars.
+ */
+:root {
+	--bar-top: calc(3rem + env(safe-area-inset-top));
+	--bar-bottom: calc(3.5rem + env(safe-area-inset-bottom));
+}
+[data-shell="ios"] {
+	--bar-top: calc(2.75rem + env(safe-area-inset-top));
+	--bar-bottom: calc(3.0625rem + env(safe-area-inset-bottom));
+}
+[data-shell="android"] {
+	--bar-top: calc(4rem + env(safe-area-inset-top));
+	--bar-bottom: calc(5rem + env(safe-area-inset-bottom));
+}
+/* Typing on a phone: the tab bar steps aside for the keyboard (see .tab-bar below). */
+html[data-touch]:has(
+		:is(
+			textarea,
+			input:not(
+				[type="checkbox"],
+				[type="radio"],
+				[type="range"],
+				[type="file"],
+				[type="date"],
+				[type="datetime-local"],
+				[type="time"]
+			)
+		):focus
+	) {
+	--bar-bottom: env(safe-area-inset-bottom);
+}
+@media (min-width: 64rem) {
+	html,
+	html[data-shell],
+	html[data-touch]:has(:focus) {
+		--bar-top: 0px;
+		--bar-bottom: 0px;
+	}
 }
 
 @layer base {
@@ -26,6 +77,50 @@
 	:focus-visible {
 		@apply outline-2 outline-offset-2 outline-gold;
 	}
+	/* No double-tap-to-zoom delay on buttons and links. */
+	a,
+	button,
+	label,
+	summary,
+	[role="button"],
+	[role="tab"],
+	[role="radio"] {
+		touch-action: manipulation;
+	}
+}
+
+html {
+	-webkit-text-size-adjust: 100%;
+	text-size-adjust: 100%;
+}
+
+/* iOS zooms into any field with text under 16px when it's tapped: keep fields at 16px there. */
+[data-shell="ios"] :is(input, select, textarea) {
+	font-size: max(16px, 1em);
+}
+
+/* App chrome isn't text to select or press-and-hold for a link preview. */
+[data-touch] :is(.tab-bar, .top-bar) {
+	-webkit-user-select: none;
+	user-select: none;
+	-webkit-touch-callout: none;
+}
+html[data-touch]:has(
+		:is(
+			textarea,
+			input:not(
+				[type="checkbox"],
+				[type="radio"],
+				[type="range"],
+				[type="file"],
+				[type="date"],
+				[type="datetime-local"],
+				[type="time"]
+			)
+		):focus
+	)
+	.tab-bar {
+	display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

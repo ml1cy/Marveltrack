@@ -94,7 +94,7 @@ export function QuizHubPage() {
 				<div className="grid gap-4 md:grid-cols-2">
 					<div className="space-y-4">
 						<Card>
-							<h2 className="mb-3 font-display text-2xl tracking-wide uppercase">Open games</h2>
+							<h2 className="mb-3 text-lg font-semibold">Open games</h2>
 							{data.lobbies.length === 0 ? (
 								<p className="text-sm text-muted">
 									No games right now. Start one and share the code.
@@ -215,7 +215,7 @@ function NewGame({ available }: { available: Record<QuizSource, boolean> }) {
 
 	return (
 		<Card>
-			<h2 className="mb-3 font-display text-2xl tracking-wide uppercase">New game</h2>
+			<h2 className="mb-3 text-lg font-semibold">New game</h2>
 			<form onSubmit={create} className="space-y-4">
 				<div className="space-y-1">
 					<p className="text-sm font-medium" id="quiz-mode">
@@ -303,7 +303,7 @@ function RecentGames({
 	}
 	return (
 		<Card>
-			<h2 className="mb-3 font-display text-2xl tracking-wide uppercase">Recent results</h2>
+			<h2 className="mb-3 text-lg font-semibold">Recent results</h2>
 			<ul className="divide-y divide-line">
 				{games.map((g) => (
 					<li key={g.id} className="py-2">

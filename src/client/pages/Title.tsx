@@ -28,6 +28,7 @@ import {
 	year,
 } from "../components/watch.tsx";
 import { useApi } from "../useApi.ts";
+import { haptic } from "../platform.ts";
 
 // The chat code loads only when a title page is opened.
 const Discussion = lazy(async () => ({
@@ -68,6 +69,7 @@ export function TitlePage() {
 		watch: (target) =>
 			run(async () => {
 				await api("POST", "/watch", { ...target, watchedOn: date || null });
+				haptic();
 			}),
 		unwatch: async (target, datedLogs, what) => {
 			if (
@@ -121,8 +123,9 @@ export function TitlePage() {
 
 	return (
 		<div className="space-y-4">
-			<Link to="/catalog" className="text-sm text-muted hover:text-white">
-				← Catalog
+			{/* Phones and tablets have the top bar's back button. */}
+			<Link to="/catalog" className="hidden text-sm text-muted hover:text-white lg:inline-block">
+				← Browse
 			</Link>
 
 			<div className="flex gap-4">
@@ -422,9 +425,7 @@ function Season({
 		<Card className="space-y-3">
 			<div className="flex flex-wrap items-start gap-3">
 				<div className="mr-auto">
-					<h2 className="font-display text-2xl tracking-wide uppercase">
-						{season.name ?? `Season ${season.number}`}
-					</h2>
+					<h2 className="text-lg font-semibold">{season.name ?? `Season ${season.number}`}</h2>
 					<p className="text-xs text-muted">{facts.join(" · ")}</p>
 				</div>
 				{!season.released ? (

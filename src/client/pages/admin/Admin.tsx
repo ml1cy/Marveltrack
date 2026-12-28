@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from "react-router";
-import { Heading } from "../../components/ui.tsx";
+import { Heading, tabClass, tabsClass } from "../../components/ui.tsx";
 
 export function AdminLayout() {
 	const tabs = [
@@ -13,18 +13,13 @@ export function AdminLayout() {
 			<Heading sub="Members, the catalog and TMDB, the original import and quiz questions. Each group sets up its own Discord channel on its page.">
 				Admin
 			</Heading>
-			<nav
-				className="mb-4 flex gap-1 overflow-x-auto rounded-xl border border-line bg-panel p-1"
-				aria-label="Admin"
-			>
+			<nav className={`${tabsClass} overflow-x-auto`} aria-label="Admin">
 				{tabs.map((t) => (
 					<NavLink
 						key={t.to}
 						to={t.to}
 						end={t.end}
-						className={({ isActive }) =>
-							`flex-1 rounded-lg px-3 py-2 text-center text-sm font-medium whitespace-nowrap ${isActive ? "bg-hero text-white" : "text-muted hover:text-white"}`
-						}
+						className={(s) => `${tabClass(s)} shrink-0 px-3`}
 					>
 						{t.label}
 					</NavLink>

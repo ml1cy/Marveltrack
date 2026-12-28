@@ -9,15 +9,29 @@ import { CatchUpPicker } from "./CatchUp.tsx";
 
 const STEPS = ["You", "Catch up", "Done"] as const;
 
+// The five tabs at the bottom of the screen (the sidebar on a computer).
 const PLACES = [
-	{ icon: "🎬", name: "Catalog", what: "Tick things off as you watch them, or log a rewatch." },
+	{ icon: "🏠", name: "Home", what: "What to watch next, and anything the crew needs from you." },
 	{
-		icon: "🏆",
-		name: "Ranks",
-		what: "Rate what you've seen, build a tier list, see the leaderboards.",
+		icon: "🎬",
+		name: "Browse",
+		what: "Every movie and show: tick them off, rate them, see who's seen what.",
 	},
-	{ icon: "📋", name: "Lists and parties", what: "Queue up what's next and plan watch nights." },
-	{ icon: "🧠", name: "Quiz", what: "Live trivia against the crew: 1v1, teams or everyone." },
+	{
+		icon: "👥",
+		name: "Crew",
+		what: "Your group: what to watch tonight, the queue, polls, parties, quiz and leaderboards.",
+	},
+	{
+		icon: "💬",
+		name: "Chat",
+		what: "The group room, direct messages, and a discussion on every title.",
+	},
+	{
+		icon: "🙂",
+		name: "You",
+		what: "Your profile, tier list, watchlist, friends, groups and settings.",
+	},
 ];
 
 /** /welcome: the tour a new member gets right after joining. */

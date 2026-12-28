@@ -37,6 +37,10 @@ Separate friend groups (each with its own queue, polls, parties, leaderboards, f
 
 Web Push on every device a member turns it on for: direct messages, followed discussions (no text, so no spoilers), group rooms (off by default), parties planned and an hour-before reminder, polls opening and closing, quiz lobbies, new releases, friend requests and group invitations. Each kind can be turned off, and the time in a reminder shows in the phone's own time zone. No libraries: encryption and VAPID signing use WebCrypto.
 
+## Done: app layout redesign
+
+Five tabs (Home, Browse, Crew, Chat, You) instead of seven, with a Crew page and a You page that list everything in one place, a back button on every inner page, and a sidebar on computers. The app detects iPhone, Android and desktop and follows each one's conventions, fixes the installed iPhone app's header under the status bar and fields that zoomed when tapped, and adds pull-to-refresh to the installed app.
+
 ## Next up
 
 | Feature                              | Why                                                                                                            | Size |

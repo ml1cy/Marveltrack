@@ -32,20 +32,10 @@ export function GroupQueue() {
 	const { data, error, reload } = useApi<Lists>("/lists");
 	return (
 		<div>
-			<Heading
-				sub={
-					<>
-						What the crew wants to watch next. Anyone can add or reorder. Can't decide?{" "}
-						<Link to="/lists/pick" className="text-gold underline">
-							Get picks for tonight
-						</Link>
-						.
-					</>
-				}
-			>
-				Group queue
+			<Heading sub="What the crew wants to watch next. Anyone can add or reorder.">
+				Watch queue
 			</Heading>
-			{data && <ListTabs members={data.members} />}
+			<ListTabs />
 			<ErrorNote error={error} />
 			{data?.group ? (
 				<ListEditor
@@ -66,10 +56,9 @@ export function GroupQueue() {
 
 export function MemberList() {
 	const { user = "" } = useParams();
-	const { me, group } = useAuth();
-	// Anyone in your groups or a friend; the tabs show your group.
+	const { me } = useAuth();
+	// Anyone in your groups, or a friend.
 	const { data, error, reload } = useApi<Lists>(`/lists?user=${encodeURIComponent(user)}`);
-	const { data: crew } = useApi<{ members: Array<Member> }>(group ? "/members" : null);
 	const member = data?.members.find(
 		(m) => m.username === user.toLowerCase() || String(m.id) === user,
 	);
@@ -89,7 +78,6 @@ export function MemberList() {
 			>
 				{own ? "My watchlist" : member ? `${member.emoji} ${member.displayName}'s list` : "List"}
 			</Heading>
-			{group && <ListTabs members={crew?.members ?? []} />}
 			{error ? (
 				<p className="text-muted">You can see lists of people in your groups and your friends.</p>
 			) : null}

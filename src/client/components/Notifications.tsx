@@ -104,7 +104,7 @@ export function NotificationSettings() {
 
 	return (
 		<Card className="space-y-4">
-			<h2 id="notifications" className="scroll-mt-20 font-semibold">
+			<h2 id="notifications" className="scroll-mt-28 font-semibold">
 				Notifications
 			</h2>
 			{loadError && <ErrorNote error={loadError} />}

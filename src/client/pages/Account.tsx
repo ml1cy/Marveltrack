@@ -1,6 +1,5 @@
 import { InstallCard } from "../components/InstallCard.tsx";
 import { NotificationSettings } from "../components/Notifications.tsx";
-import { Link } from "react-router";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { api } from "../api.ts";
@@ -36,42 +35,16 @@ export function Account() {
 
 	return (
 		<div className="space-y-4">
-			<Heading sub={`Signed in as ${me?.username ?? ""}`}>
-				{me?.displayName} {me?.emoji}
-			</Heading>
-			{me?.role === "admin" && (
-				<Card className="flex flex-wrap items-center justify-between gap-3 sm:hidden">
-					<p className="text-sm text-muted">Members, the catalog and TMDB, and quiz questions.</p>
-					<Link
-						to="/admin"
-						className="rounded-lg bg-panel-2 px-4 py-2 text-sm font-semibold hover:bg-line"
-					>
-						🛡️ Admin
-					</Link>
-				</Card>
-			)}
-			<Card className="flex flex-wrap items-center gap-2">
-				<p className="mr-auto text-sm text-muted">Your groups and friends.</p>
-				<Link
-					to="/groups"
-					className="rounded-lg bg-panel-2 px-4 py-2 text-sm font-semibold hover:bg-line"
-				>
-					👥 Groups
-				</Link>
-				<Link
-					to="/friends"
-					className="rounded-lg bg-panel-2 px-4 py-2 text-sm font-semibold hover:bg-line"
-				>
-					🤝 Friends
-				</Link>
-			</Card>
+			<Heading sub={`Signed in as @${me?.username ?? ""}`}>Account</Heading>
 			<Card>
 				<h2 className="mb-3 font-semibold">Name and emoji</h2>
 				<div className="max-w-sm">
 					<ProfileFields />
 				</div>
 			</Card>
-			<InstallCard />
+			<div id="install" className="scroll-mt-24">
+				<InstallCard />
+			</div>
 			<NotificationSettings />
 			<Card>
 				<h2 className="mb-3 font-semibold">Change password</h2>

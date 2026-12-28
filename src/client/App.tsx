@@ -14,6 +14,8 @@ import { Join } from "./pages/Join.tsx";
 import { Setup } from "./pages/Setup.tsx";
 import { LeaderboardsPage } from "./pages/Leaderboards.tsx";
 import { ActivityPage } from "./pages/Activity.tsx";
+import { CrewHub } from "./pages/Crew.tsx";
+import { YouHub } from "./pages/You.tsx";
 
 // Code-split the drag-and-drop pages (dnd-kit) and the admin screens: most visits are
 // phones opening Home, the catalog or a title page.
@@ -70,6 +72,8 @@ const router = createBrowserRouter([
 	{ path: "/join", element: <Join /> },
 	{
 		element: <RequireUser />,
+		// Shown while a lazily loaded page's code arrives on the first visit.
+		hydrateFallbackElement: <Spinner />,
 		children: [
 			// The new-member tour has its own focused screen, without the nav.
 			{
@@ -83,6 +87,8 @@ const router = createBrowserRouter([
 				children: [
 					{ index: true, element: <Home /> },
 					{ path: "catalog", element: <Catalog /> },
+					{ path: "crew", element: <CrewHub /> },
+					{ path: "me", element: <YouHub /> },
 					{ path: "t/:slug", element: <TitlePage /> },
 					{ path: "u/:user", element: <Profile /> },
 					{ path: "tiers", lazy: async () => ({ Component: (await tiers()).MyTiers }) },

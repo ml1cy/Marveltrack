@@ -3,7 +3,6 @@ import { Link } from "react-router";
 import type {
 	CatalogItem,
 	HomeSummary,
-	Member,
 	Onboarding,
 	OnboardingStep,
 	Profile,
@@ -16,12 +15,21 @@ import { InstallCard } from "../components/InstallCard.tsx";
 import { NotifyCard } from "../components/Notifications.tsx";
 import { NoGroup } from "../components/groups.tsx";
 import { ReviewBanner, isReviewSeason } from "../components/ReviewBanner.tsx";
-import { ItemRow, formatDateTime, fromNow, itemKey, itemLabel } from "../components/items.tsx";
-import { Card, ErrorNote, Spinner } from "../components/ui.tsx";
+import { formatDateTime, fromNow, itemKey, itemLabel } from "../components/items.tsx";
+import {
+	Card,
+	ErrorNote,
+	RowGroup,
+	RowIcon,
+	SectionTitle,
+	Spinner,
+	rowClass,
+} from "../components/ui.tsx";
 import { KIND_LABEL, Poster, ProgressRing, Segmented, formatHours } from "../components/watch.tsx";
 import { ORDERS, ORDER_KEY, useStored } from "../stored.ts";
 import type { Order } from "../stored.ts";
 import { useApi } from "../useApi.ts";
+import { haptic } from "../platform.ts";
 
 const ORDER_LABEL: Record<Order, string> = { release: "Release", chrono: "Timeline" };
 
@@ -78,8 +86,8 @@ export function Home() {
 			{home ? (
 				<>
 					<UpNext home={home} onLogged={refresh} />
+					{group && <CrewGlance home={home} groupName={group.name} groupEmoji={group.emoji} />}
 					<GetStarted onboarding={home.onboarding} onChange={reload} />
-					{group && <WithTheCrew home={home} />}
 				</>
 			) : (
 				<Spinner />
@@ -89,25 +97,21 @@ export function Home() {
 			<NotifyCard />
 
 			{group && (
-				<Card>
-					<div className="mb-1 flex items-center justify-between">
-						<h2 className={sectionTitle}>Latest from {group.name}</h2>
-						<Link to="/activity" className={linkClass}>
-							See all
-						</Link>
-					</div>
-					<ActivityFeed limit={8} />
-				</Card>
-			)}
-
-			{home && group && (
-				<Crew
-					members={home.members}
-					name={group.name}
-					groupId={group.id}
-					runs={group.role === "admin"}
-					isAdmin={me?.role === "admin"}
-				/>
+				<section aria-labelledby="latest">
+					<SectionTitle
+						id="latest"
+						action={
+							<Link to="/activity" className={linkClass}>
+								See all
+							</Link>
+						}
+					>
+						Latest from {group.name}
+					</SectionTitle>
+					<Card className="py-1">
+						<ActivityFeed limit={5} />
+					</Card>
+				</section>
 			)}
 		</div>
 	);
@@ -139,6 +143,7 @@ function UpNext({ home, onLogged }: { home: HomeSummary; onLogged: () => void })
 		setError(null);
 		try {
 			await api("POST", "/watch", { targetType: item.targetType, targetId: item.targetId });
+			haptic();
 			setLogged(item);
 			onLogged();
 		} catch (error_) {
@@ -376,171 +381,103 @@ function GetStarted({ onboarding, onChange }: { onboarding: Onboarding; onChange
 	);
 }
 
-// ---------- With the crew: parties, polls, the queue ----------
+// ---------- With the crew: the one thing that needs you, and the way to the Crew tab ----------
 
-function WithTheCrew({ home }: { home: HomeSummary }) {
-	const party = home.nextParty;
-	const poll = home.openPolls[0] ?? null;
-	const queue = home.queue.slice(0, 3);
-	const empty = !party && !poll && queue.length === 0;
-	return (
-		<Card className="space-y-3">
-			<h2 className={sectionTitle}>With the crew</h2>
-			{empty && (
-				<p className="text-sm text-muted">
-					Nothing planned yet. Get picks for tonight, plan a movie night or line up what to watch
-					next.
-				</p>
-			)}
-			{party && (
-				<Link
-					to={`/parties#party-${party.id}`}
-					className="flex gap-3 rounded-xl bg-panel-2 p-2 hover:ring-2 hover:ring-gold"
-				>
-					<Poster
-						path={party.item.posterPath}
-						name={itemLabel(party.item)}
-						size="w92"
-						className="w-12 shrink-0 rounded-md text-[8px] [&>span]:text-[9px]"
-					/>
-					<span className="min-w-0 space-y-0.5 text-sm">
-						<span className="block text-muted">Watch party</span>
-						<span className="block text-base font-semibold">{itemLabel(party.item)}</span>
-						<span className="block">
-							{formatDateTime(party.scheduledAt)}{" "}
-							<span className="text-muted">· {fromNow(party.scheduledAt)}</span>
-						</span>
-						<span className="block text-muted">
-							{party.rsvps.filter((r) => r.status === "going").length} going
-							{party.myRsvp ? ` · you: ${party.myRsvp}` : " · you haven't replied"}
-						</span>
-					</span>
-				</Link>
-			)}
-			{poll && (
-				<Link
-					to="/lists/polls"
-					className="block space-y-1 rounded-xl bg-panel-2 p-3 text-sm hover:ring-2 hover:ring-gold"
-				>
-					<span className="block text-muted">
-						Poll{home.openPolls.length > 1 ? ` (1 of ${home.openPolls.length})` : ""}
-					</span>
-					<span className="block text-base font-semibold">{poll.question}</span>
-					<span className="block text-muted">
-						{poll.options.map((o) => itemLabel(o.item)).join(" · ")}
-					</span>
-					<span className="block">
-						{poll.myVote === null ? (
-							<span className="font-semibold text-gold">You haven't voted yet</span>
-						) : (
-							<span className="text-muted">You voted ✓</span>
-						)}
-						{poll.closesAt && (
-							<span className="text-muted"> · closes {fromNow(poll.closesAt)}</span>
-						)}
-					</span>
-				</Link>
-			)}
-			{queue.length > 0 && (
-				<div>
-					<div className="mb-1 flex items-center justify-between">
-						<h3 className="text-sm text-muted">Group queue</h3>
-						<Link to="/lists" className={linkClass}>
-							{home.queueTotal > queue.length ? `All ${home.queueTotal}` : "Open"}
-						</Link>
-					</div>
-					<ol className="space-y-2">
-						{queue.map((q, i) => (
-							<li key={q.id} className="flex items-center gap-2">
-								<span className="w-5 text-center text-xs font-bold text-zinc-400">{i + 1}</span>
-								<div className="min-w-0 flex-1">
-									<ItemRow item={q.item} members={home.members} />
-								</div>
-							</li>
-						))}
-					</ol>
-				</div>
-			)}
-			<div className="flex flex-wrap gap-2 pt-1">
-				<Link to="/lists/pick" className={chipClass}>
-					🎲 What should we watch?
-				</Link>
-				{!party && (
-					<Link to="/parties?new=" className={chipClass}>
-						🍿 Plan a party
-					</Link>
-				)}
-				{!poll && (
-					<Link to="/lists/polls?new=1" className={chipClass}>
-						🗳️ Start a poll
-					</Link>
-				)}
-				{queue.length === 0 && (
-					<Link to="/lists" className={chipClass}>
-						📋 Add to the queue
-					</Link>
-				)}
-				<Link to="/quiz" className={chipClass}>
-					🧠 Start a quiz
-				</Link>
-			</div>
-		</Card>
-	);
-}
-
-const chipClass =
-	"inline-flex min-h-9 items-center gap-1.5 rounded-full border border-line bg-panel-2 px-3 text-sm font-medium hover:border-zinc-500";
-
-// ---------- The crew ----------
-
-function Crew({
-	members,
-	name,
-	groupId,
-	runs,
-	isAdmin,
+function CrewGlance({
+	home,
+	groupName,
+	groupEmoji,
 }: {
-	members: Array<Member>;
-	name: string;
-	groupId: number;
-	runs: boolean;
-	isAdmin: boolean;
+	home: HomeSummary;
+	groupName: string;
+	groupEmoji: string;
 }) {
-	const waiting = members.filter((m) => !m.claimed);
+	const party = home.nextParty;
+	const poll = home.openPolls.find((p) => p.myVote === null) ?? null;
+	const rows: Array<{
+		key: string;
+		to: string;
+		icon: string;
+		title: string;
+		detail: string;
+		cta?: string;
+	}> = [];
+	if (party) {
+		rows.push({
+			key: "party",
+			to: `/parties#party-${party.id}`,
+			icon: "🍿",
+			title: itemLabel(party.item),
+			detail: `Watch party ${fromNow(party.scheduledAt)} · ${formatDateTime(party.scheduledAt)}`,
+			cta: party.myRsvp ? undefined : "Reply",
+		});
+	}
+	if (poll) {
+		rows.push({
+			key: "poll",
+			to: "/lists/polls",
+			icon: "🗳️",
+			title: poll.question,
+			detail: poll.closesAt
+				? `Poll · closes ${fromNow(poll.closesAt)}`
+				: "Poll · you haven't voted",
+			cta: "Vote",
+		});
+	}
+	if (rows.length === 0 && home.queue[0]) {
+		const next = home.queue[0];
+		rows.push({
+			key: "queue",
+			to: "/lists",
+			icon: "📋",
+			title: itemLabel(next.item),
+			detail: `Top of the queue · ${home.queueTotal} lined up`,
+		});
+	}
 	return (
-		<Card className="space-y-3">
-			<div className="flex items-center justify-between">
-				<h2 className={sectionTitle}>{name}</h2>
-				<Link to={`/groups/${groupId}`} className={linkClass}>
-					{runs ? "Invite people" : "Group page"}
-				</Link>
-			</div>
-			<ul className="flex flex-wrap gap-2">
-				{members.map((m) => (
-					<li key={m.id}>
-						<Link
-							to={`/u/${m.username ?? m.id}`}
-							className="flex items-center gap-2 rounded-full bg-panel-2 py-1 pr-3 pl-1 hover:ring-2 hover:ring-gold"
-						>
-							<span className={`text-2xl ${m.claimed ? "" : "opacity-40"}`} aria-hidden>
-								{m.emoji}
-							</span>
-							<span className="text-sm font-medium">{m.displayName}</span>
-							{!m.claimed && <span className="text-xs text-muted">not joined</span>}
-						</Link>
-					</li>
-				))}
-			</ul>
-			{isAdmin && waiting.length > 0 && (
-				<p className="text-sm text-muted">
-					{waiting.length === 1
-						? `${waiting[0]?.displayName} hasn't joined yet.`
-						: `${waiting.length} haven't joined yet.`}{" "}
-					<Link to="/admin" className="font-semibold text-gold underline">
-						Send invite links
+		<section aria-labelledby="with-crew">
+			<SectionTitle
+				id="with-crew"
+				action={
+					<Link to="/crew" className={linkClass}>
+						Open Crew
 					</Link>
-				</p>
+				}
+			>
+				<span aria-hidden>{groupEmoji}</span> With {groupName}
+			</SectionTitle>
+			{rows.length > 0 ? (
+				<RowGroup>
+					{rows.map((r) => (
+						<li key={r.key}>
+							<Link to={r.to} className={rowClass}>
+								<RowIcon>{r.icon}</RowIcon>
+								<span className="min-w-0 flex-1">
+									<span className="block truncate font-medium">{r.title}</span>
+									<span className="block truncate text-sm text-muted">{r.detail}</span>
+								</span>
+								{r.cta && (
+									<span className="shrink-0 rounded-lg bg-hero px-3 py-1.5 text-sm font-semibold text-white">
+										{r.cta}
+									</span>
+								)}
+							</Link>
+						</li>
+					))}
+				</RowGroup>
+			) : (
+				<Card className="flex flex-wrap items-center gap-3">
+					<p className="min-w-48 flex-1 text-sm text-muted">
+						Nothing planned. Get picks for tonight, or plan a movie night.
+					</p>
+					<Link
+						to="/lists/pick"
+						className="inline-flex min-h-10 items-center rounded-lg bg-hero px-4 text-sm font-semibold text-white hover:bg-hero-dark"
+					>
+						🎲 What should we watch?
+					</Link>
+				</Card>
 			)}
-		</Card>
+		</section>
 	);
 }

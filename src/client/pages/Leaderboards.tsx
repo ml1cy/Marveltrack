@@ -6,7 +6,15 @@ import { badgeByKey } from "../../shared/badges.ts";
 import { useAuth } from "../auth.tsx";
 import { itemLabel } from "../components/items.tsx";
 import { Stars } from "../components/rating.tsx";
-import { Card, ErrorNote, Heading, Spinner, fieldClass } from "../components/ui.tsx";
+import {
+	Card,
+	ErrorNote,
+	Heading,
+	Spinner,
+	fieldClass,
+	tabClass,
+	tabsClass,
+} from "../components/ui.tsx";
 import { Poster, Segmented, formatHours, profilePath } from "../components/watch.tsx";
 import { useApi } from "../useApi.ts";
 
@@ -14,7 +22,7 @@ const TABS = ["watched", "hours", "badges", "ratings", "quiz"] as const;
 type Tab = (typeof TABS)[number];
 const isTab = (v: unknown): v is Tab => TABS.some((t) => t === v);
 const TAB_LABEL: Record<Tab, string> = {
-	watched: "Most watched",
+	watched: "Watched",
 	hours: "Hours",
 	badges: "Badges",
 	ratings: "Ratings",
@@ -333,31 +341,16 @@ export function LeaderboardsPage() {
 
 	return (
 		<div className="space-y-4">
-			<Heading
-				sub={
-					<>
-						Who's winning the Multiverse.{" "}
-						<Link to="/tiers" className="text-gold underline">
-							Tier lists →
-						</Link>
-					</>
-				}
-			>
-				Leaderboards
-			</Heading>
+			<Heading sub="Who's winning the Multiverse.">Leaderboards</Heading>
 
-			<nav
-				ref={tabsRef}
-				aria-label="Leaderboards"
-				className="flex gap-1 overflow-x-auto rounded-xl border border-line bg-panel p-1"
-			>
+			<nav ref={tabsRef} aria-label="Leaderboards" className={`${tabsClass} mb-0 overflow-x-auto`}>
 				{TABS.map((t) => (
 					<button
 						key={t}
 						type="button"
 						aria-current={tab === t ? "page" : undefined}
 						onClick={() => update({ tab: t === "watched" ? null : t })}
-						className={`flex-1 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap ${tab === t ? "bg-hero text-white" : "text-muted hover:text-white"}`}
+						className={tabClass({ isActive: tab === t })}
 					>
 						{TAB_LABEL[t]}
 					</button>

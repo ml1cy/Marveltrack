@@ -9,6 +9,7 @@ import { itemKey, itemLabel } from "../components/items.tsx";
 import { Button, ErrorNote, Heading, Spinner, inputClass } from "../components/ui.tsx";
 import { KIND_LABEL, Poster } from "../components/watch.tsx";
 import { useApi } from "../useApi.ts";
+import { haptic } from "../platform.ts";
 
 type Group = { id: string; title: string; hint: string; items: Array<CatalogItem> };
 
@@ -56,7 +57,7 @@ export function CatchUpPicker({
 }: {
 	onSaved: (added: number) => void;
 	footer?: ReactNode;
-	// The phone bottom nav is showing, so the save bar sits above it.
+	// The phone tab bar is showing, so the save bar sits above it.
 	withNav?: boolean;
 }) {
 	const { me } = useAuth();
@@ -110,6 +111,7 @@ export function CatchUpPicker({
 				return { targetType, targetId: Number(id) };
 			});
 			const r = await api<{ added: number }>("POST", "/watch/catch-up", { targets });
+			haptic();
 			setPicked(new Set());
 			onSaved(r.added);
 		} catch (error_) {
@@ -203,7 +205,7 @@ export function CatchUpPicker({
 				);
 			})}
 			<div
-				className={`sticky ${withNav ? "bottom-[calc(4.75rem+env(safe-area-inset-bottom))]" : "bottom-[calc(1rem+env(safe-area-inset-bottom))]"} z-[5] space-y-2 rounded-2xl border border-line bg-panel/95 p-3 shadow-lg shadow-black/40 backdrop-blur sm:bottom-4`}
+				className={`sticky ${withNav ? "bottom-[calc(var(--bar-bottom)+0.75rem)]" : "bottom-[calc(1rem+env(safe-area-inset-bottom))]"} z-[5] space-y-2 rounded-2xl border border-line bg-panel/95 p-3 shadow-lg shadow-black/40 backdrop-blur lg:bottom-4`}
 			>
 				<ErrorNote error={error} />
 				<div className="flex items-center gap-3">

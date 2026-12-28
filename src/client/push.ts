@@ -2,7 +2,7 @@
 // The service worker (public/sw.js) shows them; the server keeps one row per device.
 import type { PushDevice } from "../shared/api.ts";
 import { api } from "./api.ts";
-import { isIos, isStandalone } from "./pwa.ts";
+import { isIos, isStandalone } from "./platform.ts";
 
 export type PushSupport =
 	| "ok"

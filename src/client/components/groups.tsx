@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Link, useNavigate } from "react-router";
 import { useAuth } from "../auth.tsx";
 import { useChatLive } from "../chat/live.tsx";
+import { ChevronDown } from "./icons.tsx";
 import { Sheet } from "./items.tsx";
 import { Card } from "./ui.tsx";
 
@@ -16,7 +17,13 @@ function useGroupUnread(): Map<number, number> {
  * The header's group picker: the active group's emoji (and name on wider screens). Opens a sheet
  * listing your groups with their unread counts, plus links to manage groups and friends.
  */
-export function GroupSwitcher() {
+export function GroupSwitcher({
+	compact = false,
+	wide = false,
+}: {
+	compact?: boolean;
+	wide?: boolean;
+}) {
 	const { groups, group, switchGroup } = useAuth();
 	const unread = useGroupUnread();
 	const [open, setOpen] = useState(false);
@@ -31,19 +38,21 @@ export function GroupSwitcher() {
 				onClick={() => setOpen(true)}
 				aria-label={elsewhere ? `${label}, new messages in another group` : label}
 				title={label}
-				className="relative flex h-10 max-w-44 min-w-10 items-center gap-1.5 rounded-lg border border-line px-2 text-sm hover:bg-panel-2"
+				className={`relative flex items-center gap-2 text-sm hover:bg-panel-2 active:bg-panel-2 ${wide ? "min-h-11 w-full rounded-xl border border-line bg-panel px-3 text-left" : "h-9 max-w-40 min-w-9 rounded-full border border-line bg-panel/80 pr-2.5 pl-1.5 android:h-10"}`}
 			>
-				<span className="text-xl" aria-hidden>
+				<span className={wide ? "text-2xl" : "text-xl leading-none"} aria-hidden>
 					{group?.emoji ?? "👥"}
 				</span>
-				<span className="hidden truncate font-medium sm:inline">{group?.name ?? "Groups"}</span>
-				<span className="text-xs text-muted" aria-hidden>
-					▾
+				<span
+					className={`min-w-0 flex-1 truncate font-semibold ${compact ? "sr-only" : ""} ${wide ? "" : "max-[359px]:sr-only"}`}
+				>
+					{group?.name ?? "Groups"}
 				</span>
+				<ChevronDown className="size-3.5 shrink-0 text-muted" />
 				{elsewhere && (
 					<span
 						aria-hidden
-						className="absolute -top-1 -right-1 size-3 rounded-full bg-hero ring-2 ring-ink"
+						className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-hero ring-2 ring-ink"
 					/>
 				)}
 			</button>

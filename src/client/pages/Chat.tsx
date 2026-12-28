@@ -5,14 +5,12 @@ import { useAuth } from "../auth.tsx";
 import { ChatThread } from "../chat/Thread.tsx";
 import { useChatLive } from "../chat/live.tsx";
 import { itemLabel } from "../components/items.tsx";
-import { ErrorNote, Spinner } from "../components/ui.tsx";
+import { ErrorNote, Spinner, tabClass, tabsClass } from "../components/ui.tsx";
 import { Poster, profilePath } from "../components/watch.tsx";
 
-// Fills the screen between the header and the phone nav, so only the messages scroll.
-const FULL = "h-[calc(100dvh-10.75rem-env(safe-area-inset-bottom))] sm:h-[calc(100dvh-7rem)]";
-
-const tab = ({ isActive }: { isActive: boolean }) =>
-	`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium ${isActive ? "bg-panel-2 text-white" : "text-muted hover:text-white"}`;
+// Fill the screen between the app bars, so only the messages scroll.
+const FULL =
+	"h-[calc(100dvh-var(--bar-top)-var(--bar-bottom)-2.5rem)] min-h-80 lg:h-[calc(100dvh-5rem)]";
 
 function Count({ n, label }: { n: number; label: string }) {
 	if (n === 0) {
@@ -36,17 +34,14 @@ function ChatTabs({ inbox }: { inbox: ChatInbox | null }) {
 	const dms = inbox?.dms.reduce((n, d) => n + d.unread, 0) ?? 0;
 	const threads = inbox?.threads.reduce((n, t) => n + t.unread, 0) ?? 0;
 	return (
-		<nav
-			aria-label="Chat"
-			className="relative -mx-4 mb-3 flex gap-1 overflow-x-auto px-4 sm:mx-0 sm:px-0"
-		>
-			<NavLink to="/chat" end className={tab}>
+		<nav aria-label="Chat" className={`${tabsClass} mb-3`}>
+			<NavLink to="/chat" end className={tabClass}>
 				Crew room <Count n={inbox?.crew?.unread ?? 0} label="unread" />
 			</NavLink>
-			<NavLink to="/chat/messages" className={tab}>
+			<NavLink to="/chat/messages" className={tabClass}>
 				Messages <Count n={dms} label="unread" />
 			</NavLink>
-			<NavLink to="/chat/threads" className={tab}>
+			<NavLink to="/chat/threads" className={tabClass}>
 				Discussions <Count n={threads} label="unread" />
 			</NavLink>
 		</nav>
@@ -233,7 +228,10 @@ export function DirectMessagePage() {
 	return (
 		<div className={`flex flex-col ${FULL}`}>
 			<div className="mb-2 flex items-center gap-2">
-				<Link to="/chat/messages" className="rounded-lg px-2 py-1 text-muted hover:text-white">
+				<Link
+					to="/chat/messages"
+					className="hidden rounded-lg px-2 py-1 text-muted hover:text-white lg:inline-block"
+				>
 					<span aria-hidden>←</span>
 					<span className="sr-only">All messages</span>
 				</Link>
@@ -373,7 +371,10 @@ export function ItemThreadPage() {
 					view.item && (
 						<div className="border-b border-line">
 							<div className="flex items-center gap-3 p-3">
-								<Link to="/chat/threads" className="rounded-lg px-1 text-muted hover:text-white">
+								<Link
+									to="/chat/threads"
+									className="hidden rounded-lg px-1 text-muted hover:text-white lg:inline-block"
+								>
 									<span aria-hidden>←</span>
 									<span className="sr-only">All discussions</span>
 								</Link>

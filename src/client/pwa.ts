@@ -2,6 +2,7 @@
 // Installable app support: registers the service worker and keeps the browser's install prompt
 // (Chrome/Edge/Android) so an "Install" button can show it later.
 import { useEffect, useState } from "react";
+import { isIos, isStandalone } from "./platform.ts";
 
 type InstallPromptEvent = Event & {
 	prompt: () => Promise<void>;
@@ -41,15 +42,6 @@ export function startPwa() {
 		});
 	}
 }
-
-export const isStandalone = () =>
-	window.matchMedia("(display-mode: standalone)").matches ||
-	("standalone" in navigator && navigator.standalone === true);
-
-export const isIos = () =>
-	/iphone|ipad|ipod/i.test(navigator.userAgent) ||
-	// iPadOS reports itself as a Mac with touch.
-	(navigator.userAgent.includes("Macintosh") && navigator.maxTouchPoints > 1);
 
 export type InstallState = "installed" | "prompt" | "ios" | "unavailable";
 

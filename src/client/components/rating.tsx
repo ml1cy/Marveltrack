@@ -5,6 +5,7 @@ import { REVIEW_MAX } from "../../shared/api.ts";
 import { api } from "../api.ts";
 import { Button, ErrorNote, inputClass } from "./ui.tsx";
 import { MemberEmoji } from "./watch.tsx";
+import { haptic } from "../platform.ts";
 
 const starsLabel = (stars: number) => `${stars} out of 5 stars`;
 
@@ -162,6 +163,7 @@ export function RatingPanel({
 		setError(null);
 		try {
 			await api("PUT", "/ratings", { ...target, stars, review, hasSpoilers });
+			haptic();
 			setEditing(false);
 			onChanged();
 		} catch (error_) {

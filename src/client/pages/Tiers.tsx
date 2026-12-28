@@ -25,7 +25,6 @@ import type {
 	Franchise,
 	GroupTierItem,
 	GroupTierList,
-	Member,
 	Tier,
 	TierItem,
 	TierList,
@@ -34,7 +33,16 @@ import { FRANCHISES, TIERS, isFranchise } from "../../shared/api.ts";
 import { api } from "../api.ts";
 import { useAuth } from "../auth.tsx";
 import { Sheet, itemLabel } from "../components/items.tsx";
-import { Button, Card, ErrorNote, Heading, Spinner, fieldClass } from "../components/ui.tsx";
+import {
+	Button,
+	Card,
+	ErrorNote,
+	Heading,
+	Spinner,
+	fieldClass,
+	tabClass,
+	tabsClass,
+} from "../components/ui.tsx";
 import { Poster, profilePath } from "../components/watch.tsx";
 import { useApi } from "../useApi.ts";
 
@@ -54,40 +62,17 @@ const isTier = (v: string): v is Tier => TIERS.some((t) => t === v);
 const isContainer = (v: string): v is ContainerId => v === "tray" || isTier(v);
 const CONTAINERS: ReadonlyArray<ContainerId> = [...TIERS, "tray"];
 
-const tab = ({ isActive }: { isActive: boolean }) =>
-	`rounded-lg px-3 py-2 text-sm font-medium ${isActive ? "bg-panel-2 text-white" : "text-muted hover:text-white"}`;
-
-function Tabs({ members, meId }: { members: Array<Member>; meId: number }) {
+function Tabs() {
 	return (
-		<nav aria-label="Tier lists" className="flex flex-wrap items-center gap-1">
-			<NavLink to="/tiers" end className={tab}>
-				My list
+		<nav aria-label="Tier lists" className={tabsClass}>
+			<NavLink to="/tiers" end className={tabClass}>
+				My tier list
 			</NavLink>
-			<NavLink to="/tiers/group" className={tab}>
-				Group
+			<NavLink to="/tiers/group" className={tabClass}>
+				Group average
 			</NavLink>
-			{members
-				.filter((m) => m.id !== meId)
-				.map((m) => (
-					<NavLink
-						key={m.id}
-						to={`/tiers/${m.username ?? m.id}`}
-						className={tab}
-						title={`${m.displayName}'s list`}
-					>
-						<span aria-hidden>{m.emoji}</span>
-						<span className="sr-only">{m.displayName}'s list</span>
-					</NavLink>
-				))}
-			<Link to="/leaderboards" className="ml-auto px-1 text-sm text-gold underline">
-				Leaderboards →
-			</Link>
 		</nav>
 	);
-}
-
-function useMembers() {
-	return useApi<{ members: Array<Member> }>("/members").data?.members ?? [];
 }
 
 /** A poster-sized tile; the season number sits in the corner. */
@@ -136,7 +121,6 @@ function Row({ tier, children, id }: { tier: Tier; children: ReactNode; id?: str
 
 export function MyTiers() {
 	const { me } = useAuth();
-	const members = useMembers();
 	const { data, error } = useApi<TierList>(me ? `/tiers/${me.username ?? me.id}` : null);
 	if (!me) {
 		return <Spinner />;
@@ -146,7 +130,7 @@ export function MyTiers() {
 			<Heading sub="Drag things you've watched into tiers, or tap one to place it.">
 				Tier list
 			</Heading>
-			<Tabs members={members} meId={me.id} />
+			<Tabs />
 			<ErrorNote error={error} />
 			{data ? <Editor key={data.member.id} list={data} /> : !error && <Spinner />}
 		</div>
@@ -459,7 +443,6 @@ function SortableTile({
 export function UserTiers() {
 	const { user = "" } = useParams();
 	const { me } = useAuth();
-	const members = useMembers();
 	const { data, error } = useApi<TierList>(`/tiers/${encodeURIComponent(user)}`);
 	if (!me) {
 		return <Spinner />;
@@ -472,7 +455,7 @@ export function UserTiers() {
 			<Heading sub={data ? `${data.placed.length} placed` : undefined}>
 				{data ? `${data.member.emoji} ${data.member.displayName}'s tiers` : "Tier list"}
 			</Heading>
-			<Tabs members={members} meId={me.id} />
+			<Tabs />
 			<ErrorNote error={error} />
 			{!data ? (
 				!error && <Spinner />
@@ -530,7 +513,7 @@ export function GroupTiers() {
 			>
 				Group tiers
 			</Heading>
-			<Tabs members={data?.members ?? []} meId={me.id} />
+			<Tabs />
 			<ErrorNote error={error} />
 			{!data ? (
 				!error && <Spinner />

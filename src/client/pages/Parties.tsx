@@ -166,9 +166,7 @@ function PartyForm({
 
 	return (
 		<Card className="space-y-4">
-			<h2 className="font-display text-2xl tracking-wide uppercase">
-				{party ? "Edit party" : "Plan a party"}
-			</h2>
+			<h2 className="text-lg font-semibold">{party ? "Edit party" : "Plan a party"}</h2>
 			<div className="space-y-1">
 				<p className="text-sm font-medium">Watching</p>
 				{item ? (

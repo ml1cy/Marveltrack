@@ -110,15 +110,20 @@ export function Sheet({
 				aria-label={title}
 				tabIndex={-1}
 				onClick={(e) => e.stopPropagation()}
-				className="flex max-h-[88dvh] w-full max-w-md flex-col gap-3 rounded-t-2xl border border-line bg-panel p-4 pb-[max(1rem,env(safe-area-inset-bottom))] focus:outline-none sm:rounded-2xl"
+				className="relative flex max-h-[88dvh] w-full max-w-md flex-col gap-3 rounded-t-[20px] border border-b-0 border-line bg-panel p-4 pt-5 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl shadow-black/60 focus:outline-none sm:rounded-2xl sm:border-b android:rounded-t-[28px] sm:android:rounded-[28px]"
 			>
+				{/* The grab handle phones show on sheets that come up from the bottom. */}
+				<span
+					aria-hidden
+					className="absolute top-1.5 left-1/2 hidden h-1.5 w-10 -translate-x-1/2 rounded-full bg-zinc-600 touch:block sm:touch:hidden android:h-1 android:w-8"
+				/>
 				<div className="flex items-center gap-2">
-					<h2 className="mr-auto font-display text-2xl tracking-wide uppercase">{title}</h2>
+					<h2 className="mr-auto text-lg font-semibold">{title}</h2>
 					<button
 						type="button"
 						onClick={onClose}
 						aria-label="Close"
-						className="rounded px-2 py-1 text-muted hover:text-white"
+						className="grid size-9 place-items-center rounded-full bg-panel-2 text-sm text-zinc-300 hover:text-white"
 					>
 						✕
 					</button>

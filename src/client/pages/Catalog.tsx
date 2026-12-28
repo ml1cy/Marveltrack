@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useLocation, useSearchParams } from "react-router";
 import type {
 	Catalog as CatalogData,
 	CatalogTitle,
@@ -47,6 +47,10 @@ export function Catalog() {
 	const [order, setOrder] = useStored<Order>(ORDER_KEY, "release", ORDERS);
 	const [params, setParams] = useSearchParams();
 	const [busy, setBusy] = useState<number | null>(null);
+	// Pressing "/" elsewhere on desktop opens Browse with the search box ready.
+	const location = useLocation();
+	const state: unknown = location.state;
+	const focusSearch = typeof state === "object" && state !== null && "focusSearch" in state;
 	const [actionError, setActionError] = useState<string | null>(null);
 	const [filtering, setFiltering] = useState(false);
 
@@ -159,7 +163,7 @@ export function Catalog() {
 	if (data.titles.length === 0) {
 		return (
 			<>
-				<Heading>Catalog</Heading>
+				<Heading>Browse</Heading>
 				<Card>
 					<p className="text-sm text-muted">
 						The catalog is empty.{" "}
@@ -198,13 +202,16 @@ export function Catalog() {
 
 	return (
 		<div className="space-y-4">
-			<Heading sub={`${visible.length} of ${data.titles.length} titles`}>Catalog</Heading>
+			<Heading sub={`${visible.length} of ${data.titles.length} titles`}>Browse</Heading>
 
 			<div className="flex gap-2">
 				<input
+					id="catalog-search"
 					type="search"
+					enterKeyHint="search"
+					autoFocus={focusSearch}
 					aria-label="Search titles"
-					placeholder="Search"
+					placeholder="Search movies and shows"
 					value={query}
 					onChange={(e) => setParam("q", e.target.value)}
 					className={`${fieldClass} min-w-0 flex-1 sm:max-w-xs`}

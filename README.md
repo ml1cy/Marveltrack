@@ -24,9 +24,21 @@ test/         Workers-runtime tests (Vitest + @cloudflare/vitest-plugin)
 - Forgotten password: an admin makes a **Password reset link** (one use, 24 hours). Using it signs the member out everywhere else.
 - The very first admin account is made at `/setup`, which asks for the `SETUP_CODE` secret. The page stops working once an admin has a username.
 
+## Finding your way around
+
+Five tabs along the bottom of a phone (a sidebar on a computer):
+
+- **Home**: what to watch next, and anything your group needs from you (a party to reply to, a poll to vote on).
+- **Browse**: every movie and show. Search, filter, tick things off, rate them, see who's seen what.
+- **Crew**: your group. What should we watch, the queue, polls, watch parties, the quiz, leaderboards, the group tier list, activity and the year in review.
+- **Chat**: the group room, direct messages and discussions.
+- **You**: your profile, tier list, watchlist, friends, groups, settings and (for admins) Admin.
+
+The app follows the phone it's on: iPhone-style bars and back button on iPhone and iPad, Android-style ones on Android. In the installed app, pull down at the top of a page to refresh it. On a computer, press `/` to search.
+
 ## Groups and friends
 
-Everyone can be in several friend groups (up to 10). The header's group button switches between them; each group has its own queue, polls, parties, leaderboards, activity feed, group tier list, quiz lobby, picker, chat room and year in review. Watches, ratings and personal tier lists go with you everywhere. Start a group from **Groups** (you run it: invite links, adding friends, promoting other admins, its Discord channel).
+Everyone can be in several friend groups (up to 10). The group button at the top of the screen (the sidebar on a computer) switches between them; each group has its own queue, polls, parties, leaderboards, activity feed, group tier list, quiz lobby, picker, chat room and year in review. Watches, ratings and personal tier lists go with you everywhere. Start a group from **Groups** (you run it: invite links, adding friends, promoting other admins, its Discord channel).
 
 Friends are separate from groups: find someone by their exact username on **Friends** and send a request. Friends see each other's profiles, watches, ratings and tier lists, can message each other, show up in each other's friends feed, and can be added straight to a group (they accept). People who share no group and aren't friends can't see each other at all.
 
@@ -49,7 +61,7 @@ Every profile links to that member's year in review: a page-by-page story of wha
 
 ## Chat
 
-The 💬 button in the header opens chat, with a count of anything unread.
+The **Chat** tab opens chat, with a count of anything unread.
 
 - **Crew room:** one conversation for everyone. Share a movie or season card with 🎬, and tap 🙈 to blur a spoiler until people tap it.
 - **Messages:** direct messages between two members. Only those two can see them; not even an admin can delete someone else's DM.
