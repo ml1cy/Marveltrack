@@ -44,11 +44,53 @@ const toTitle = (r: RawTitle): CatalogTitleRecord => ({
 	tracked: r.tracked === 1,
 });
 
-export async function loadTitles(d1: D1Database): Promise<Array<CatalogTitleRecord>> {
+// ---------- The catalog, kept in memory ----------
+//
+// Titles and seasons (with episode totals) are read on most pages but change only when the sync,
+// the release flip or an admin touches them. Each Worker instance keeps its last copy and checks
+// one row, `catalog_version`, per load instead of re-reading several hundred. Triggers (migration
+// 0012) give that row a new random value whenever a column read here changes, so no write path
+// can forget to. No row (a wiped test database) means no caching.
+
+class CatalogCache<T extends object> {
+	#version: string | null = null;
+	#rows: Promise<ReadonlyArray<Readonly<T>>> | null = null;
+
+	constructor(private readonly load: (d1: D1Database) => Promise<Array<T>>) {}
+
+	async get(d1: D1Database): Promise<Array<T>> {
+		const row = await d1
+			.prepare("SELECT value FROM settings WHERE key = 'catalog_version'")
+			.first<{ value: string }>();
+		if (!row) {
+			return this.load(d1);
+		}
+		if (this.#rows === null || this.#version !== row.value) {
+			// Frozen, so a caller that tried to change a shared record would fail loudly in tests.
+			const rows = this.load(d1).then((list) => Object.freeze(list.map((r) => Object.freeze(r))));
+			this.#version = row.value;
+			this.#rows = rows;
+			rows.catch(() => {
+				if (this.#rows === rows) {
+					this.#rows = null;
+				}
+			});
+		}
+		// A fresh array each time: callers may sort or filter their own copy.
+		return [...(await this.#rows)];
+	}
+}
+
+const titlesCache = new CatalogCache(async (d1) => {
 	const { results } = await d1
 		.prepare(`SELECT ${TITLE_COLUMNS} FROM titles ORDER BY release_order`)
 		.all<RawTitle>();
 	return results.map(toTitle);
+});
+
+/** Every title in release order (shared, read-only records). */
+export function loadTitles(d1: D1Database): Promise<Array<CatalogTitleRecord>> {
+	return titlesCache.get(d1);
 }
 
 export async function loadTitleBySlug(
@@ -66,17 +108,22 @@ const SEASON_SELECT = `SELECT s.id, s.title_id AS titleId, s.number, s.name, s.r
 	COUNT(e.id) AS episodes, COALESCE(SUM(e.runtime_min), 0) AS minutes
 	FROM seasons s LEFT JOIN episodes e ON e.season_id = s.id`;
 
+const seasonsCache = new CatalogCache(
+	async (d1) =>
+		(
+			await d1
+				.prepare(`${SEASON_SELECT} GROUP BY s.id ORDER BY s.title_id, s.number`)
+				.all<CatalogSeasonRecord>()
+		).results,
+);
+
+/** Every season (or one title's) by title and number, with episode totals (shared, read-only). */
 export async function loadSeasons(
 	d1: D1Database,
 	titleId?: number,
 ): Promise<Array<CatalogSeasonRecord>> {
-	const stmt =
-		titleId === undefined
-			? d1.prepare(`${SEASON_SELECT} GROUP BY s.id ORDER BY s.title_id, s.number`)
-			: d1
-					.prepare(`${SEASON_SELECT} WHERE s.title_id = ?1 GROUP BY s.id ORDER BY s.number`)
-					.bind(titleId);
-	return (await stmt.all<CatalogSeasonRecord>()).results;
+	const all = await seasonsCache.get(d1);
+	return titleId === undefined ? all : all.filter((s) => s.titleId === titleId);
 }
 
 /**

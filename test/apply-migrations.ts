@@ -28,5 +28,9 @@ beforeEach(async () => {
 			"INSERT INTO group_members (group_id, user_id, role, joined_at) SELECT 1, id, role, 0 FROM users",
 		),
 		env.DB.prepare("UPDATE lists SET group_id = 1 WHERE kind = 'group'"),
+		// As 0012_catalog_version does: the row its triggers change, so catalog caching is on.
+		env.DB.prepare(
+			"INSERT OR REPLACE INTO settings (key, value) VALUES ('catalog_version', lower(hex(randomblob(8))))",
+		),
 	]);
 });

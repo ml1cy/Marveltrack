@@ -337,6 +337,7 @@ Each phase ends deployable. Write tests for watch logic (rollup, unchecking, % c
 - Additions to the planned model: `users.import_code` (L/C/I/E/T), `invites.display_name/emoji/revoked_at/created_at`, `rate_limits`, and `import_rows` (staging table for import review).
 - D1 allows 100 bound parameters per statement and Drizzle binds literal defaults, so multi-row inserts are chunked (`insertChunked`).
 - Local D1 uses a fixed id (`LOCAL_D1_ID` in `cloudflare.config.ts`) because `cf d1 migrations apply` needs a UUID.
+- The catalog is cached in memory: `loadTitles` / `loadSeasons` (`watch/load.ts`) keep each Worker instance's last copy and check one row, `settings.catalog_version`, per load instead of re-reading several hundred (they were half of all D1 rows read). Migration `0012_catalog_version` adds triggers on titles, seasons and episodes that give it a new random value whenever a column those queries read actually changes (sync bookkeeping and identical rewrites don't count), so no write path needs to remember. The triggers use a plain UPDATE: an outer upsert overrides a trigger's OR REPLACE. No row means no caching; tests re-create it in `apply-migrations.ts`. Cached records are frozen and shared, so never modify one; each call gets its own array.
 
 **Auth**
 
