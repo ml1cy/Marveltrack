@@ -1,25 +1,14 @@
 import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { loadSeasons, loadTitles } from "../src/worker/watch/load.ts";
 import { seedCatalog } from "./helpers.ts";
 
-/** D1 with every prepared statement's SQL recorded, to see what a load actually read. */
+/** Counts the catalog queries run against D1 from here on, to see what a load actually read. */
 function counting() {
-	const sql: Array<string> = [];
-	const d1 = new Proxy(env.DB, {
-		get(target, prop) {
-			if (prop === "prepare") {
-				return (query: string) => {
-					sql.push(query);
-					return target.prepare(query);
-				};
-			}
-			const value: unknown = Reflect.get(target, prop);
-			return typeof value === "function" ? value.bind(target) : value;
-		},
-	});
-	const catalogReads = () => sql.filter((q) => /FROM (titles|seasons)/.test(q)).length;
-	return { d1, catalogReads };
+	const spy = vi.spyOn(env.DB, "prepare");
+	onTestFinished(() => spy.mockRestore());
+	const catalogReads = () => spy.mock.calls.filter(([q]) => /FROM (titles|seasons)/.test(q)).length;
+	return { d1: env.DB, catalogReads };
 }
 
 const version = async () =>
