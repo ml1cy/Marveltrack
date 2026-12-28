@@ -83,7 +83,13 @@ describe("pranks", () => {
 		expect(before.status).toBe(200);
 		// Only people who've joined, never the owner.
 		expect(before.body.people).toEqual([
-			expect.objectContaining({ id: lucasId, username: "lucas", online: false, hidden: false }),
+			expect.objectContaining({
+				id: lucasId,
+				username: "lucas",
+				online: false,
+				background: false,
+				hidden: false,
+			}),
 		]);
 
 		const phone = await connect(lucas);
@@ -99,20 +105,40 @@ describe("pranks", () => {
 			},
 		});
 		expect(res.status).toBe(200);
-		expect(res.body).toEqual({ delivered: [lucasId], offline: [], unknown: [] });
+		expect(res.body).toEqual({ delivered: [lucasId], waiting: [], offline: [], unknown: [] });
 		expect(await prankOn(phone)).toMatchObject({ kind: "ad", preset: "skrulls", every: 30 });
+
+		// App in the background: it still gets there, and waits for them.
+		phone.ws.send("away");
+		await sleep(50);
+		const list = await call("GET", "/api/pranks", { cookie: admin });
+		expect(list.body.people[0]).toMatchObject({ online: false, background: true });
+		const snap = await call("POST", "/api/pranks", {
+			cookie: admin,
+			body: { to: [lucasId], prank: { kind: "snap" } },
+		});
+		expect(snap.body).toEqual({ delivered: [], waiting: [lucasId], offline: [], unknown: [] });
+
+		// Closed the app a moment ago (still inside the online grace period): not reached.
+		phone.ws.close(1000, "bye");
+		await sleep(50);
+		const gone = await call("POST", "/api/pranks", {
+			cookie: admin,
+			body: { to: [lucasId], prank: { kind: "snap" } },
+		});
+		expect(gone.body).toEqual({ delivered: [], waiting: [], offline: [lucasId], unknown: [] });
 	});
 
 	it("doesn't reveal whether someone who hides their status is in", async () => {
 		await connect(lucas);
 		await env.DB.prepare("UPDATE users SET presence_hidden = 1 WHERE id = ?1").bind(lucasId).run();
 		const list = await call("GET", "/api/pranks", { cookie: admin });
-		expect(list.body.people[0]).toMatchObject({ online: false, hidden: true });
+		expect(list.body.people[0]).toMatchObject({ online: false, background: false, hidden: true });
 		const res = await call("POST", "/api/pranks", {
 			cookie: admin,
 			body: { to: [lucasId], prank: { kind: "flip", seconds: 10 } },
 		});
-		expect(res.body).toEqual({ delivered: [], offline: [], unknown: [lucasId] });
+		expect(res.body).toEqual({ delivered: [], waiting: [], offline: [], unknown: [lucasId] });
 	});
 
 	it("checks what's sent", async () => {

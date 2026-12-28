@@ -5,14 +5,14 @@
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import type { ChatEvent } from "../../shared/api.ts";
-import type { PrankTarget } from "../../shared/pranks.ts";
+import type { PrankResult, PrankTarget } from "../../shared/pranks.ts";
 import { prankSendSchema } from "../../shared/schemas.ts";
 import { currentUser, requireUser } from "../auth/session.ts";
 import { chatHub } from "../chat/hub.ts";
 import type { AppEnv } from "../env.ts";
 import { parseBody } from "../lib/http.ts";
 
-type TargetRow = Omit<PrankTarget, "online"> & { hidden: number };
+type TargetRow = Omit<PrankTarget, "online" | "background" | "hidden"> & { hidden: number };
 
 /** 404 for anyone but the owner, as if the screen didn't exist. */
 function assertOwner(c: Parameters<typeof currentUser>[0]) {
@@ -38,14 +38,15 @@ export const prankRoutes = new Hono<AppEnv>()
 	.get("/pranks", requireUser, async (c) => {
 		assertOwner(c);
 		const people = await targets(c.env.DB, currentUser(c).id);
-		const online = new Set(
-			await chatHub().online(people.filter((p) => !p.hidden).map((p) => p.id)),
+		const { here, away } = await chatHub().connected(
+			people.filter((p) => !p.hidden).map((p) => p.id),
 		);
-		return c.json<{ people: Array<PrankTarget & { hidden: boolean }> }>({
+		return c.json<{ people: Array<PrankTarget> }>({
 			people: people.map(({ hidden, ...p }) => ({
 				...p,
 				hidden: hidden === 1,
-				online: online.has(p.id),
+				online: here.includes(p.id),
+				background: away.includes(p.id),
 			})),
 		});
 	})
@@ -61,13 +62,14 @@ export const prankRoutes = new Hono<AppEnv>()
 		}
 		const hub = chatHub();
 		const event: ChatEvent = { type: "prank", prank: { ...prank, id: crypto.randomUUID() } };
-		await hub.broadcast(JSON.stringify(event), ids);
+		const { here, away } = await hub.reach(JSON.stringify(event), ids);
 		// Only report on people whose status isn't hidden.
-		const visible = ids.filter((id) => !known.get(id)?.hidden);
-		const online = new Set(await hub.online(visible));
-		return c.json({
-			delivered: visible.filter((id) => online.has(id)),
-			offline: visible.filter((id) => !online.has(id)),
-			unknown: ids.filter((id) => known.get(id)?.hidden),
+		const hidden = (id: number) => known.get(id)?.hidden === 1;
+		const visible = ids.filter((id) => !hidden(id));
+		return c.json<PrankResult>({
+			delivered: visible.filter((id) => here.includes(id)),
+			waiting: visible.filter((id) => away.includes(id)),
+			offline: visible.filter((id) => !here.includes(id) && !away.includes(id)),
+			unknown: ids.filter(hidden),
 		});
 	});

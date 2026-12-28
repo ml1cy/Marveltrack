@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Navigate } from "react-router";
-import type { Prank, PrankTarget } from "../../shared/pranks.ts";
+import type { Prank, PrankResult, PrankTarget } from "../../shared/pranks.ts";
 import { AD_DURATIONS, AD_PRESETS, AD_REPEATS, FLIP_SECONDS } from "../../shared/pranks.ts";
 import { api } from "../api.ts";
 import { useAuth } from "../auth.tsx";
@@ -20,8 +20,8 @@ import {
 } from "../components/ui.tsx";
 import { useApi } from "../useApi.ts";
 
-type Person = PrankTarget & { hidden: boolean };
-type Result = { delivered: Array<number>; offline: Array<number>; unknown: Array<number> };
+type Person = PrankTarget;
+type Result = PrankResult;
 
 const names = (people: Array<Person>, ids: Array<number>) => {
 	const list = ids.map((id) => people.find((p) => p.id === id)?.displayName ?? "someone");
@@ -32,6 +32,11 @@ function describe(result: Result, people: Array<Person>): string {
 	const parts: Array<string> = [];
 	if (result.delivered.length > 0) {
 		parts.push(`Sent to ${names(people, result.delivered)}.`);
+	}
+	if (result.waiting.length > 0) {
+		parts.push(
+			`${names(people, result.waiting)} ${result.waiting.length === 1 ? "has" : "have"} the app in the background, so it's waiting for them.`,
+		);
 	}
 	if (result.offline.length > 0) {
 		parts.push(
@@ -44,6 +49,23 @@ function describe(result: Result, people: Array<Person>): string {
 		);
 	}
 	return parts.join(" ");
+}
+
+/** A page in the app from what was typed: "/catalog", "catalog" or a full link to this site. */
+function appPath(typed: string): string | null {
+	const text = typed.trim();
+	if (text === "") {
+		return null;
+	}
+	try {
+		const url = new URL(
+			text.startsWith("/") || text.includes("://") ? text : `/${text}`,
+			location.origin,
+		);
+		return url.origin === location.origin ? `${url.pathname}${url.search}${url.hash}` : text;
+	} catch {
+		return text;
+	}
 }
 
 const chip = (on: boolean) =>
@@ -123,8 +145,10 @@ export function PranksPage() {
 	}
 
 	const people = data?.people ?? [];
+	// On screen, then in the background, then unknown, then offline.
+	const rank = (p: Person) => (p.online ? 0 : p.background ? 1 : p.hidden ? 2 : 3);
 	const sorted = [...people].sort(
-		(a, b) => Number(b.online) - Number(a.online) || a.displayName.localeCompare(b.displayName),
+		(a, b) => rank(a) - rank(b) || a.displayName.localeCompare(b.displayName),
 	);
 	const online = people.filter((p) => p.online);
 	const targets = [...picked].filter((id) => people.some((p) => p.id === id));
@@ -206,7 +230,7 @@ export function PranksPage() {
 								{sorted.map((p) => (
 									<li key={p.id}>
 										<label
-											className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 hover:bg-panel-2 ${p.online || p.hidden ? "" : "text-muted"}`}
+											className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 hover:bg-panel-2 ${p.online || p.background || p.hidden ? "" : "text-muted"}`}
 										>
 											<input
 												type="checkbox"
@@ -216,7 +240,7 @@ export function PranksPage() {
 											/>
 											<span
 												aria-hidden
-												className={`text-xl ${p.online || p.hidden ? "" : "opacity-50"}`}
+												className={`text-xl ${p.online || p.background || p.hidden ? "" : "opacity-50"}`}
 											>
 												{p.emoji}
 											</span>
@@ -226,6 +250,8 @@ export function PranksPage() {
 											<span className="shrink-0 text-xs">
 												{p.online ? (
 													<span className="text-emerald-400">● Online</span>
+												) : p.background ? (
+													<span className="text-gold">In the background</span>
 												) : p.hidden ? (
 													<span className="text-muted">Status hidden</span>
 												) : (
@@ -421,7 +447,7 @@ export function PranksPage() {
 								emoji: toast.emoji,
 								title: toast.title,
 								body: toast.body,
-								url: toast.url.trim() || null,
+								url: appPath(toast.url),
 							})
 						}
 					>

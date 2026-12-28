@@ -118,7 +118,20 @@ export type PrankTarget = {
 	username: string;
 	displayName: string;
 	emoji: string;
+	/** The app is on their screen. */
 	online: boolean;
+	/** The app is open but in the background: pranks wait until they come back to it. */
+	background: boolean;
+	/** They hide their online status, so neither of the above is known. */
+	hidden: boolean;
+};
+
+/** Who a prank reached. People who hide their status are only ever in `unknown`. */
+export type PrankResult = {
+	delivered: Array<number>;
+	waiting: Array<number>;
+	offline: Array<number>;
+	unknown: Array<number>;
 };
 
 export function adFor(prank: Extract<Prank, { kind: "ad" }>, random: () => number): AdContent {

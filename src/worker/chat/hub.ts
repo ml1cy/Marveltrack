@@ -82,6 +82,47 @@ export class ChatHub extends DurableObject<Env> {
 		return sent;
 	}
 
+	/**
+	 * Which of these members have the app open right now: on screen (`here`) or connected with the
+	 * page in the background (`away`). No grace period: this is about who'd see something now.
+	 */
+	async connected(userIds: Array<number>): Promise<{ here: Array<number>; away: Array<number> }> {
+		const here: Array<number> = [];
+		const away: Array<number> = [];
+		for (const id of new Set(userIds)) {
+			if (this.isHere(id)) {
+				here.push(id);
+			} else if (this.ctx.getWebSockets(`u:${id}`).length > 0) {
+				away.push(id);
+			}
+		}
+		return { here, away };
+	}
+
+	/** Sends to each member's sockets and says who it reached, on screen or in the background. */
+	async reach(
+		event: string,
+		userIds: Array<number>,
+	): Promise<{ here: Array<number>; away: Array<number> }> {
+		const here: Array<number> = [];
+		const away: Array<number> = [];
+		for (const id of new Set(userIds)) {
+			let reached = false;
+			for (const ws of this.ctx.getWebSockets(`u:${id}`)) {
+				try {
+					ws.send(event);
+					reached = true;
+				} catch {
+					// Closing.
+				}
+			}
+			if (reached) {
+				(this.isHere(id) ? here : away).push(id);
+			}
+		}
+		return { here, away };
+	}
+
 	/** Which of these members are online (including anyone inside their grace period). */
 	async online(userIds: Array<number>): Promise<Array<number>> {
 		const leaving = await this.leaving();

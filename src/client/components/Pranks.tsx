@@ -6,21 +6,27 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
-import type { AdContent } from "../../shared/pranks.ts";
+import type { AdContent, Prank } from "../../shared/pranks.ts";
 import { adFor } from "../../shared/pranks.ts";
 import { useChatLive } from "../chat/live.tsx";
 import { isFocusable, trapTab } from "./items.tsx";
+import { SNAP, snap } from "./snap.ts";
 
-const SNAP_MS = 6500;
+type Timer = ReturnType<typeof setTimeout>;
+
+const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function PrankLayer() {
 	const { subscribe } = useChatLive();
 	const [ad, setAd] = useState<{ key: number; content: AdContent } | null>(null);
 	const [paywall, setPaywall] = useState(false);
-	const [snapped, setSnapped] = useState(false);
+	const [line, setLine] = useState<number | null>(null);
 	const ads = useRef<ReturnType<typeof setInterval> | null>(null);
-	const flip = useRef<ReturnType<typeof setTimeout> | null>(null);
-	const snap = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const flip = useRef<Timer | null>(null);
+	const unsnap = useRef<(() => void) | null>(null);
+	// A snap or flip that arrived while the app was in the background waits until it's back on
+	// screen, so it isn't over before anyone sees it.
+	const held = useRef<Map<string, Prank>>(new Map());
 
 	const stopAds = useCallback(() => {
 		if (ads.current !== null) {
@@ -33,93 +39,164 @@ export function PrankLayer() {
 			clearTimeout(flip.current);
 			flip.current = null;
 		}
-		document.documentElement.classList.remove("prank-flip");
+		const html = document.documentElement;
+		if (html.classList.contains("prank-flip")) {
+			// The body was the scroller while upside down: hand its position back to the window.
+			const y = document.body.scrollTop;
+			html.classList.remove("prank-flip");
+			window.scrollTo(0, y);
+		}
 	}, []);
+	const endSnap = useCallback(() => {
+		unsnap.current?.();
+		unsnap.current = null;
+		setLine(null);
+	}, []);
+
+	const run = useCallback(
+		(p: Prank) => {
+			if ((p.kind === "snap" || p.kind === "flip") && document.visibilityState !== "visible") {
+				held.current.set(p.kind, p);
+				return;
+			}
+			switch (p.kind) {
+				case "ad": {
+					stopAds();
+					const show = () => setAd({ key: Date.now(), content: adFor(p, Math.random) });
+					show();
+					if (p.every > 0) {
+						const until = Date.now() + p.minutes * 60_000;
+						ads.current = setInterval(() => {
+							if (Date.now() > until) {
+								stopAds();
+							} else if (document.visibilityState === "visible") {
+								show();
+							}
+						}, p.every * 1000);
+					}
+					break;
+				}
+				case "paywall":
+					setPaywall(true);
+					break;
+				case "snap": {
+					endSnap();
+					const root = document.getElementById("root");
+					if (root) {
+						const undo = snap(root, reducedMotion());
+						const over = setTimeout(endSnap, SNAP.done + 100);
+						unsnap.current = () => {
+							clearTimeout(over);
+							undo();
+						};
+						setLine(Date.now());
+					}
+					break;
+				}
+				case "flip":
+					{
+						unflip();
+						// Upside down, the page turns as one box the size of the screen (see styles.css),
+						// so the bars stay where they are and scrolling still works, backwards.
+						const y = window.scrollY;
+						document.documentElement.classList.add("prank-flip");
+						document.body.scrollTop = y;
+						flip.current = setTimeout(unflip, p.seconds * 1000);
+					}
+					break;
+				case "stop":
+					held.current.clear();
+					stopAds();
+					unflip();
+					endSnap();
+					setAd(null);
+					setPaywall(false);
+					break;
+				case "toast":
+					// Toasts shows these.
+					break;
+			}
+		},
+		[stopAds, unflip, endSnap],
+	);
 
 	useEffect(
 		() =>
 			subscribe((event) => {
-				if (event.type !== "prank") {
-					return;
-				}
-				const p = event.prank;
-				switch (p.kind) {
-					case "ad": {
-						stopAds();
-						const show = () => setAd({ key: Date.now(), content: adFor(p, Math.random) });
-						show();
-						if (p.every > 0) {
-							const until = Date.now() + p.minutes * 60_000;
-							ads.current = setInterval(() => {
-								if (Date.now() > until) {
-									stopAds();
-								} else if (document.visibilityState === "visible") {
-									show();
-								}
-							}, p.every * 1000);
-						}
-						break;
-					}
-					case "paywall":
-						setPaywall(true);
-						break;
-					case "snap":
-						if (snap.current !== null) {
-							clearTimeout(snap.current);
-						}
-						setSnapped(true);
-						document.documentElement.classList.add("prank-snap");
-						snap.current = setTimeout(() => {
-							document.documentElement.classList.remove("prank-snap");
-							setSnapped(false);
-							snap.current = null;
-						}, SNAP_MS);
-						break;
-					case "flip":
-						unflip();
-						// Turn around the middle of what's on screen, not the middle of the page.
-						document.documentElement.style.setProperty(
-							"--prank-origin",
-							`50% ${window.scrollY + window.innerHeight / 2}px`,
-						);
-						document.documentElement.classList.add("prank-flip");
-						flip.current = setTimeout(unflip, p.seconds * 1000);
-						break;
-					case "stop":
-						stopAds();
-						unflip();
-						setAd(null);
-						setPaywall(false);
-						break;
-					case "toast":
-						// Toasts shows these.
-						break;
+				if (event.type === "prank") {
+					run(event.prank);
 				}
 			}),
-		[subscribe, stopAds, unflip],
+		[subscribe, run],
 	);
+
+	useEffect(() => {
+		const onShow = () => {
+			if (document.visibilityState === "visible" && held.current.size > 0) {
+				const waiting = [...held.current.values()];
+				held.current.clear();
+				for (const p of waiting) {
+					run(p);
+				}
+			}
+		};
+		document.addEventListener("visibilitychange", onShow);
+		return () => document.removeEventListener("visibilitychange", onShow);
+	}, [run]);
 
 	useEffect(
 		() => () => {
 			stopAds();
 			unflip();
+			endSnap();
 		},
-		[stopAds, unflip],
+		[stopAds, unflip, endSnap],
 	);
+
+	const closeAd = useCallback(() => setAd(null), []);
+	const closePaywall = useCallback(() => setPaywall(false), []);
 
 	return createPortal(
 		<>
-			{ad && <FakeAd key={ad.key} ad={ad.content} onClose={() => setAd(null)} />}
-			{paywall && <FakePaywall onClose={() => setPaywall(false)} />}
-			{snapped && (
-				<p className="prank-snap-line pointer-events-none fixed inset-x-0 top-1/3 z-[70] px-6 text-center font-display text-3xl text-zinc-200">
-					Mr. Stark… I don't feel so good.
-				</p>
-			)}
+			{ad && <FakeAd key={ad.key} ad={ad.content} onClose={closeAd} />}
+			{paywall && <FakePaywall onClose={closePaywall} />}
+			{line !== null && <SnapLine key={line} />}
 		</>,
 		document.body,
 	);
 }
+
+/** "Mr. Stark… I don't feel so good.", over the crumbling app. */
+function SnapLine() {
+	const ref = useRef<HTMLParagraphElement>(null);
+	useEffect(() => {
+		const end = SNAP.lineOut + 600;
+		const animation = ref.current?.animate(
+			[
+				{ opacity: 0, offset: 0 },
+				{ opacity: 1, offset: 500 / end },
+				{ opacity: 1, offset: SNAP.lineOut / end },
+				{ opacity: 0, offset: 1 },
+			],
+			{ duration: end, fill: "both" },
+		);
+		return () => animation?.cancel();
+	}, []);
+	return (
+		<p
+			ref={ref}
+			role="status"
+			className="pointer-events-none fixed inset-x-0 top-1/2 z-[76] -translate-y-1/2 px-6 text-center font-display text-3xl text-zinc-100 [text-shadow:0_2px_12px_#000,0_0_4px_#000]"
+		>
+			Mr. Stark… I don't feel so good.
+		</p>
+	);
+}
+
+// The open prank dialogs, newest last: only the top one answers Escape and Tab, and the focus goes
+// back to where it was before the first one opened once the last one closes.
+const stack: Array<HTMLElement> = [];
+let returnFocus: Element | null = null;
 
 /**
  * A modal that takes the focus, keeps Tab inside, closes on Escape, and gives the focus back
@@ -128,24 +205,50 @@ export function PrankLayer() {
 function useDialog(onClose: () => void) {
 	const box = useRef<HTMLDivElement>(null);
 	const first = useRef<HTMLButtonElement>(null);
+	const close = useRef(onClose);
 	useEffect(() => {
-		const opener = document.activeElement;
+		close.current = onClose;
+	}, [onClose]);
+	useEffect(() => {
+		const me = box.current;
+		if (!me) {
+			return;
+		}
+		// (When one ad replaces another, the focus is on nothing for a moment: keep the first.)
+		const active = document.activeElement;
+		if (stack.length === 0 && active && active !== document.body) {
+			returnFocus = active;
+		}
+		stack.push(me);
 		first.current?.focus();
 		const onKey = (e: KeyboardEvent) => {
+			if (stack.at(-1) !== me) {
+				return;
+			}
 			if (e.key === "Escape") {
-				onClose();
-			} else if (e.key === "Tab" && box.current) {
-				trapTab(e, box.current);
+				close.current();
+			} else if (e.key === "Tab") {
+				trapTab(e, me);
 			}
 		};
 		document.addEventListener("keydown", onKey);
 		return () => {
 			document.removeEventListener("keydown", onKey);
-			if (isFocusable(opener) && opener.isConnected) {
-				opener.focus({ preventScroll: true });
-			}
+			stack.splice(stack.indexOf(me), 1);
+			// Wait a moment: a new ad may be replacing this one.
+			setTimeout(() => {
+				const top = stack.at(-1);
+				if (top) {
+					if (!top.contains(document.activeElement)) {
+						top.querySelector<HTMLElement>("button")?.focus();
+					}
+				} else if (isFocusable(returnFocus) && returnFocus.isConnected) {
+					returnFocus.focus({ preventScroll: true });
+					returnFocus = null;
+				}
+			}, 0);
 		};
-	}, [onClose]);
+	}, []);
 	return { box, first };
 }
 
@@ -173,6 +276,7 @@ function FakeAd({ ad, onClose }: { ad: AdContent; onClose: () => void }) {
 		}
 		const timer = setTimeout(onClose, 1400);
 		return () => clearTimeout(timer);
+		// onClose is stable (useCallback in PrankLayer).
 	}, [clicked, onClose]);
 
 	return (

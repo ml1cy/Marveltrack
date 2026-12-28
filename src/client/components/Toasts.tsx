@@ -17,6 +17,8 @@ type Toast = {
 	title: string;
 	body: string;
 	url: string;
+	/** Show all of the text (the prank screen's pop-ups), not one truncated line. */
+	full?: boolean;
 };
 
 const SHOW_MS = 5000;
@@ -66,10 +68,41 @@ export function Toasts() {
 	const dismiss = useCallback((key: string) => {
 		setToasts((current) => current.filter((t) => t.key !== key));
 	}, []);
+	// Prank pop-ups that came while the app was in the background, shown when it's back.
+	const held = useRef<Array<Toast>>([]);
+	useEffect(() => {
+		const onShow = () => {
+			if (document.visibilityState === "visible") {
+				for (const t of held.current.splice(0)) {
+					add(t);
+				}
+			}
+		};
+		document.addEventListener("visibilitychange", onShow);
+		return () => document.removeEventListener("visibilitychange", onShow);
+	}, [add]);
 
 	useEffect(
 		() =>
 			subscribe((event) => {
+				if (event.type === "prank" && event.prank.kind === "toast") {
+					// From the owner's prank screen: looks like any other pop-up.
+					const p = event.prank;
+					const toast = {
+						key: `prank:${p.id}`,
+						icon: p.emoji,
+						title: p.title,
+						body: p.body,
+						url: p.url ?? "",
+						full: true,
+					};
+					if (document.visibilityState === "visible") {
+						add(toast);
+					} else {
+						held.current.push(toast);
+					}
+					return;
+				}
 				if (document.visibilityState !== "visible") {
 					return;
 				}
@@ -80,16 +113,6 @@ export function Toasts() {
 						return;
 					}
 					add(fromNotice(event.notice, now));
-				} else if (event.type === "prank" && event.prank.kind === "toast") {
-					// From the owner's prank screen: looks like any other pop-up.
-					const p = event.prank;
-					add({
-						key: `prank:${p.id}`,
-						icon: p.emoji,
-						title: p.title,
-						body: p.body,
-						url: p.url ?? "",
-					});
 				} else if (event.type === "presence" && event.online && event.announce) {
 					const person = where.current.people.get(event.id);
 					if (person) {
@@ -160,9 +183,10 @@ function Banner({
 		if (paused || leaving) {
 			return;
 		}
-		const timer = setTimeout(close, SHOW_MS);
+		// Longer text gets longer to read.
+		const timer = setTimeout(close, toast.full ? SHOW_MS + 3000 : SHOW_MS);
 		return () => clearTimeout(timer);
-	}, [paused, leaving, close]);
+	}, [paused, leaving, close, toast.full]);
 
 	// Swipe it back to the left to dismiss (touch and pen); a tap still opens it.
 	const down = (e: ReactPointerEvent) => {
@@ -194,7 +218,7 @@ function Banner({
 
 	return (
 		<div
-			className={`toast pointer-events-auto flex max-w-[min(22rem,calc(100vw-2.5rem))] items-center rounded-r-full border border-l-[3px] border-line border-l-gold bg-panel-2 shadow-lg shadow-black/60 ${leaving ? "banner-out" : "banner-in"}`}
+			className={`toast pointer-events-auto flex max-w-[min(22rem,calc(100vw-2.5rem))] items-center ${toast.full ? "rounded-r-2xl" : "rounded-r-full"} border border-l-[3px] border-line border-l-gold bg-panel-2 shadow-lg shadow-black/60 ${leaving ? "banner-out" : "banner-in"}`}
 			style={{ transform: dx ? `translateX(${dx}px)` : undefined, touchAction: "pan-y" }}
 			onPointerEnter={() => setPaused(true)}
 			onPointerLeave={() => setPaused(false)}
@@ -217,10 +241,17 @@ function Banner({
 				<span aria-hidden className="shrink-0 text-lg leading-none">
 					{toast.icon}
 				</span>
-				<span className="min-w-0 truncate">
-					<span className="font-semibold">{toast.title}</span>
-					{toast.body && <span className="text-muted"> · {toast.body}</span>}
-				</span>
+				{toast.full ? (
+					<span className="min-w-0 py-0.5 break-words">
+						<span className="block font-semibold">{toast.title}</span>
+						{toast.body && <span className="block text-muted">{toast.body}</span>}
+					</span>
+				) : (
+					<span className="min-w-0 truncate">
+						<span className="font-semibold">{toast.title}</span>
+						{toast.body && <span className="text-muted"> · {toast.body}</span>}
+					</span>
+				)}
 			</button>
 			<button
 				type="button"
