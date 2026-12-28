@@ -81,21 +81,23 @@ describe("pranks", () => {
 	it("lists who has the app open and sends to them", async () => {
 		const before = await call("GET", "/api/pranks", { cookie: admin });
 		expect(before.status).toBe(200);
-		// Only people who've joined, never the owner.
+		// People who've joined, the owner first (to try pranks on themselves).
 		expect(before.body.people).toEqual([
+			expect.objectContaining({ username: "ijaz", you: true, online: false }),
 			expect.objectContaining({
 				id: lucasId,
 				username: "lucas",
 				online: false,
 				background: false,
 				hidden: false,
+				you: false,
 			}),
 		]);
 
 		const phone = await connect(lucas);
 		await sleep(50);
 		const after = await call("GET", "/api/pranks", { cookie: admin });
-		expect(after.body.people[0].online).toBe(true);
+		expect(after.body.people[1].online).toBe(true);
 
 		const res = await call("POST", "/api/pranks", {
 			cookie: admin,
@@ -112,7 +114,7 @@ describe("pranks", () => {
 		phone.ws.send("away");
 		await sleep(50);
 		const list = await call("GET", "/api/pranks", { cookie: admin });
-		expect(list.body.people[0]).toMatchObject({ online: false, background: true });
+		expect(list.body.people[1]).toMatchObject({ online: false, background: true });
 		const snap = await call("POST", "/api/pranks", {
 			cookie: admin,
 			body: { to: [lucasId], prank: { kind: "snap" } },
@@ -133,12 +135,31 @@ describe("pranks", () => {
 		await connect(lucas);
 		await env.DB.prepare("UPDATE users SET presence_hidden = 1 WHERE id = ?1").bind(lucasId).run();
 		const list = await call("GET", "/api/pranks", { cookie: admin });
-		expect(list.body.people[0]).toMatchObject({ online: false, background: false, hidden: true });
+		expect(list.body.people[1]).toMatchObject({ online: false, background: false, hidden: true });
 		const res = await call("POST", "/api/pranks", {
 			cookie: admin,
 			body: { to: [lucasId], prank: { kind: "flip", seconds: 10 } },
 		});
 		expect(res.body).toEqual({ delivered: [], waiting: [], offline: [], unknown: [lucasId] });
+	});
+
+	it("lets the owner try one on themselves, on every device they have open", async () => {
+		const meId = (await call("GET", "/api/me", { cookie: admin })).body.user.id;
+		// Hiding your status doesn't hide it from yourself.
+		await env.DB.prepare("UPDATE users SET presence_hidden = 1 WHERE id = ?1").bind(meId).run();
+		const laptop = await connect(admin);
+		const phone = await connect(admin);
+		phone.ws.send("away");
+		await sleep(50);
+		const list = await call("GET", "/api/pranks", { cookie: admin });
+		expect(list.body.people[0]).toMatchObject({ id: meId, you: true, online: true, hidden: false });
+		const res = await call("POST", "/api/pranks", {
+			cookie: admin,
+			body: { to: [meId], prank: { kind: "flip", seconds: 10 } },
+		});
+		expect(res.body).toEqual({ delivered: [meId], waiting: [], offline: [], unknown: [] });
+		expect(await prankOn(laptop)).toMatchObject({ kind: "flip" });
+		expect(await prankOn(phone)).toMatchObject({ kind: "flip" });
 	});
 
 	it("checks what's sent", async () => {

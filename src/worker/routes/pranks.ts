@@ -12,7 +12,7 @@ import { chatHub } from "../chat/hub.ts";
 import type { AppEnv } from "../env.ts";
 import { parseBody } from "../lib/http.ts";
 
-type TargetRow = Omit<PrankTarget, "online" | "background" | "hidden"> & { hidden: number };
+type TargetRow = Omit<PrankTarget, "online" | "background" | "hidden" | "you"> & { hidden: number };
 
 /** 404 for anyone but the owner, as if the screen didn't exist. */
 function assertOwner(c: Parameters<typeof currentUser>[0]) {
@@ -21,11 +21,12 @@ function assertOwner(c: Parameters<typeof currentUser>[0]) {
 	}
 }
 
+/** Everyone who's joined, the owner first (to try a prank on themselves). */
 async function targets(d1: D1Database, ownerId: number) {
 	const { results } = await d1
 		.prepare(
 			`SELECT id, username, display_name AS displayName, emoji, presence_hidden AS hidden
-			FROM users WHERE username IS NOT NULL AND id != ?1 ORDER BY display_name COLLATE NOCASE`,
+			FROM users WHERE username IS NOT NULL ORDER BY id = ?1 DESC, display_name COLLATE NOCASE`,
 		)
 		.bind(ownerId)
 		.all<TargetRow>();
@@ -37,16 +38,20 @@ export const prankRoutes = new Hono<AppEnv>()
 	// hidden here too: they can still be pranked, but the screen can't tell whether they're in.
 	.get("/pranks", requireUser, async (c) => {
 		assertOwner(c);
-		const people = await targets(c.env.DB, currentUser(c).id);
+		const me = currentUser(c).id;
+		const people = await targets(c.env.DB, me);
+		// Your own status is yours to see, hidden or not.
+		const hidden = (p: TargetRow) => p.hidden === 1 && p.id !== me;
 		const { here, away } = await chatHub().connected(
-			people.filter((p) => !p.hidden).map((p) => p.id),
+			people.filter((p) => !hidden(p)).map((p) => p.id),
 		);
 		return c.json<{ people: Array<PrankTarget> }>({
-			people: people.map(({ hidden, ...p }) => ({
+			people: people.map((p) => ({
 				...p,
-				hidden: hidden === 1,
+				hidden: hidden(p),
 				online: here.includes(p.id),
 				background: away.includes(p.id),
+				you: p.id === me,
 			})),
 		});
 	})
@@ -54,7 +59,8 @@ export const prankRoutes = new Hono<AppEnv>()
 	.post("/pranks", requireUser, async (c) => {
 		assertOwner(c);
 		const { to, prank } = await parseBody(c, prankSendSchema);
-		const people = await targets(c.env.DB, currentUser(c).id);
+		const me = currentUser(c).id;
+		const people = await targets(c.env.DB, me);
 		const known = new Map(people.map((p) => [p.id, p]));
 		const ids = [...new Set(to)].filter((id) => known.has(id));
 		if (ids.length === 0) {
@@ -64,7 +70,7 @@ export const prankRoutes = new Hono<AppEnv>()
 		const event: ChatEvent = { type: "prank", prank: { ...prank, id: crypto.randomUUID() } };
 		const { here, away } = await hub.reach(JSON.stringify(event), ids);
 		// Only report on people whose status isn't hidden.
-		const hidden = (id: number) => known.get(id)?.hidden === 1;
+		const hidden = (id: number) => known.get(id)?.hidden === 1 && id !== me;
 		const visible = ids.filter((id) => !hidden(id));
 		return c.json<PrankResult>({
 			delivered: visible.filter((id) => here.includes(id)),

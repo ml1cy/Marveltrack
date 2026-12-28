@@ -24,9 +24,18 @@ type Person = PrankTarget;
 type Result = PrankResult;
 
 const names = (people: Array<Person>, ids: Array<number>) => {
-	const list = ids.map((id) => people.find((p) => p.id === id)?.displayName ?? "someone");
+	const list = ids.map((id) => {
+		const p = people.find((q) => q.id === id);
+		return p?.you ? "you" : (p?.displayName ?? "someone");
+	});
 	return list.length <= 1 ? (list[0] ?? "") : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`;
 };
+
+/** "Lucas has" but "you have" and "Lucas and Evan have". */
+const one = (people: Array<Person>, ids: Array<number>) =>
+	ids.length === 1 && !people.find((p) => p.id === ids[0])?.you;
+
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 function describe(result: Result, people: Array<Person>): string {
 	const parts: Array<string> = [];
@@ -35,12 +44,12 @@ function describe(result: Result, people: Array<Person>): string {
 	}
 	if (result.waiting.length > 0) {
 		parts.push(
-			`${names(people, result.waiting)} ${result.waiting.length === 1 ? "has" : "have"} the app in the background, so it's waiting for them.`,
+			`${capital(names(people, result.waiting))} ${one(people, result.waiting) ? "has" : "have"} the app in the background, so it's waiting there.`,
 		);
 	}
 	if (result.offline.length > 0) {
 		parts.push(
-			`${names(people, result.offline)} ${result.offline.length === 1 ? "isn't" : "aren't"} in the app right now.`,
+			`${capital(names(people, result.offline))} ${one(people, result.offline) ? "isn't" : "aren't"} in the app right now.`,
 		);
 	}
 	if (result.unknown.length > 0) {
@@ -145,12 +154,13 @@ export function PranksPage() {
 	}
 
 	const people = data?.people ?? [];
-	// On screen, then in the background, then unknown, then offline.
-	const rank = (p: Person) => (p.online ? 0 : p.background ? 1 : p.hidden ? 2 : 3);
+	// You first, then on screen, in the background, unknown and offline.
+	const rank = (p: Person) => (p.you ? -1 : p.online ? 0 : p.background ? 1 : p.hidden ? 2 : 3);
 	const sorted = [...people].sort(
 		(a, b) => rank(a) - rank(b) || a.displayName.localeCompare(b.displayName),
 	);
-	const online = people.filter((p) => p.online);
+	const online = people.filter((p) => p.online && !p.you);
+	const self = people.find((p) => p.you);
 	const targets = [...picked].filter((id) => people.some((p) => p.id === id));
 
 	const toggle = (id: number) =>
@@ -213,7 +223,9 @@ export function PranksPage() {
 					) : (
 						<>
 							<div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
-								<span className="text-muted">{online.length} online</span>
+								<span className="text-muted">
+									{online.length} {online.length === 1 ? "other" : "others"} online
+								</span>
 								<button
 									type="button"
 									className={chip(false)}
@@ -222,6 +234,15 @@ export function PranksPage() {
 								>
 									Everyone online
 								</button>
+								{self && (
+									<button
+										type="button"
+										className={chip(false)}
+										onClick={() => setPicked(new Set([self.id]))}
+									>
+										Just me
+									</button>
+								)}
 								<button type="button" className={chip(false)} onClick={() => setPicked(new Set())}>
 									Clear
 								</button>
@@ -245,7 +266,15 @@ export function PranksPage() {
 												{p.emoji}
 											</span>
 											<span className="min-w-0 flex-1 truncate">
-												{p.displayName} <span className="text-muted">@{p.username}</span>
+												{p.you ? (
+													<>
+														You <span className="text-muted">(all your devices)</span>
+													</>
+												) : (
+													<>
+														{p.displayName} <span className="text-muted">@{p.username}</span>
+													</>
+												)}
 											</span>
 											<span className="shrink-0 text-xs">
 												{p.online ? (

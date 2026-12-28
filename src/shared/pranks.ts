@@ -124,6 +124,8 @@ export type PrankTarget = {
 	background: boolean;
 	/** They hide their online status, so neither of the above is known. */
 	hidden: boolean;
+	/** The owner themselves, listed first so they can try a prank out. */
+	you: boolean;
 };
 
 /** Who a prank reached. People who hide their status are only ever in `unknown`. */
