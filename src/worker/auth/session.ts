@@ -19,6 +19,7 @@ type SessionRow = {
 	emoji: string;
 	avatar_url: string | null;
 	role: "admin" | "member";
+	owner: number | null;
 };
 
 function cookieOptions(c: Context<AppEnv>, maxAgeMs: number) {
@@ -72,7 +73,8 @@ export const loadSession: MiddlewareHandler<AppEnv> = async (c, next) => {
 		const now = Date.now();
 		const id = await sha256Hex(raw);
 		const row = await c.env.DB.prepare(
-			`SELECT s.id AS session_id, s.expires_at, u.id, u.username, u.display_name, u.emoji, u.avatar_url, u.role
+			`SELECT s.id AS session_id, s.expires_at, u.id, u.username, u.display_name, u.emoji, u.avatar_url, u.role,
+				(u.id = (SELECT CAST(value AS INTEGER) FROM settings WHERE key = 'site_owner')) AS owner
 			 FROM sessions s JOIN users u ON u.id = s.user_id
 			 WHERE s.id = ?1 AND s.expires_at > ?2`,
 		)
@@ -127,5 +129,6 @@ function toMe(row: SessionRow): Me {
 		emoji: row.emoji,
 		avatarUrl: row.avatar_url,
 		role: row.role,
+		...(row.owner === 1 ? { owner: true } : null),
 	};
 }

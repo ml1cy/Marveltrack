@@ -130,6 +130,10 @@ const router = createBrowserRouter([
 						lazy: async () => ({ Component: (await import("./pages/Friends.tsx")).FriendsPage }),
 					},
 					{
+						path: "pranks",
+						lazy: async () => ({ Component: (await import("./pages/Pranks.tsx")).PranksPage }),
+					},
+					{
 						path: "admin",
 						element: <RequireAdmin />,
 						children: [

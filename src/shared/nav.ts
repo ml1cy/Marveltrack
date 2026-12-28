@@ -43,6 +43,7 @@ export function sectionFor(pathname: string, me: MeRef): Section {
 		case "account":
 		case "friends":
 		case "admin":
+		case "pranks":
 			return "you";
 		case "groups":
 			// The list of your groups is yours; one group's page belongs with the crew.
@@ -100,6 +101,7 @@ export function parentFor(pathname: string, me: MeRef): Parent | null {
 		case "groups":
 			return second === undefined ? root("you") : { to: "/groups", label: "Groups" };
 		case "admin":
+		case "pranks":
 			return root("you");
 		default:
 			return root(sectionFor(pathname, me));

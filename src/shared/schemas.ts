@@ -19,6 +19,7 @@ import {
 	NOTICE_KINDS,
 } from "./api.ts";
 import type { Franchise } from "./api.ts";
+import { AD_DURATIONS, AD_PRESET_IDS, AD_REPEATS, FLIP_SECONDS } from "./pranks.ts";
 import { QUIZ_MODES, QUIZ_ROUNDS, QUIZ_SECONDS, QUIZ_SOURCES } from "./quiz.ts";
 
 // Words that are pages of their own under /lists/ and /tiers/, so they can't be usernames.
@@ -402,3 +403,48 @@ export const pushEndpointSchema = z.object({ endpoint: z.string().max(2000) });
 export const pushPrefsSchema = z.partialRecord(z.enum(NOTICE_KINDS), z.boolean());
 
 export const presenceSchema = z.object({ hidden: z.boolean() });
+
+// ---------- Pranks (the site owner's prank screen) ----------
+
+const prankText = (max: number) => z.string().trim().min(1).max(max);
+const prankOption = (values: ReadonlyArray<number>) =>
+	z.number().refine((n) => values.includes(n), { message: "Not an option" });
+
+export const prankSchema = z.discriminatedUnion("kind", [
+	z.object({
+		kind: z.literal("ad"),
+		preset: z.enum([...AD_PRESET_IDS, "random"]).nullable(),
+		custom: z
+			.object({
+				emoji: emojiSchema,
+				title: prankText(80),
+				body: prankText(160),
+				cta: prankText(24),
+			})
+			.nullable(),
+		every: prankOption(AD_REPEATS),
+		minutes: prankOption(AD_DURATIONS),
+	}),
+	z.object({
+		kind: z.literal("toast"),
+		emoji: emojiSchema,
+		title: prankText(60),
+		body: z.string().trim().max(140),
+		// A page in the app, never another site.
+		url: z
+			.string()
+			.trim()
+			.max(200)
+			.regex(/^\/(?!\/)[^\s\\]*$/, { message: "Use a page in the app, like /catalog" })
+			.nullable(),
+	}),
+	z.object({ kind: z.literal("snap") }),
+	z.object({ kind: z.literal("flip"), seconds: prankOption(FLIP_SECONDS) }),
+	z.object({ kind: z.literal("paywall") }),
+	z.object({ kind: z.literal("stop") }),
+]);
+
+export const prankSendSchema = z.object({
+	to: z.array(z.number().int().positive()).min(1).max(50),
+	prank: prankSchema,
+});

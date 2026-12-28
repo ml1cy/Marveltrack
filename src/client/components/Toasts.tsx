@@ -80,6 +80,16 @@ export function Toasts() {
 						return;
 					}
 					add(fromNotice(event.notice, now));
+				} else if (event.type === "prank" && event.prank.kind === "toast") {
+					// From the owner's prank screen: looks like any other pop-up.
+					const p = event.prank;
+					add({
+						key: `prank:${p.id}`,
+						icon: p.emoji,
+						title: p.title,
+						body: p.body,
+						url: p.url ?? "",
+					});
 				} else if (event.type === "presence" && event.online && event.announce) {
 					const person = where.current.people.get(event.id);
 					if (person) {
@@ -105,7 +115,9 @@ export function Toasts() {
 					toast={t}
 					onOpen={() => {
 						dismiss(t.key);
-						void navigate(t.url);
+						if (t.url) {
+							void navigate(t.url);
+						}
 					}}
 					onDismiss={dismiss}
 				/>

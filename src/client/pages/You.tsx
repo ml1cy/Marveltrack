@@ -132,6 +132,14 @@ export function YouHub() {
 						title="Install the app"
 						detail="Open it from your home screen"
 					/>
+					{me.owner && (
+						<LinkRow
+							to="/pranks"
+							icon="😈"
+							title="Pranks"
+							detail="Fake ads, pop-ups and chaos for whoever's online"
+						/>
+					)}
 					{me.role === "admin" && (
 						<LinkRow
 							to="/admin"

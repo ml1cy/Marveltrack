@@ -1,5 +1,6 @@
 // Response types and shared constants for the Worker and the SPA. Request schemas live
 // in schemas.ts (zod stays out of the SPA bundle).
+import type { PrankDelivery } from "./pranks.ts";
 import type { QuizActivity } from "./quiz.ts";
 import type { OpinionTarget, WatchTarget } from "./schemas.ts";
 
@@ -14,6 +15,8 @@ export type Me = {
 	emoji: string;
 	avatarUrl: string | null;
 	role: Role;
+	// Only on the site owner (the person who set the site up): the prank screen is theirs alone.
+	owner?: true;
 };
 
 export type AdminUser = Me & {
@@ -776,6 +779,8 @@ export type ChatEvent =
 	| { type: "read"; thread: string; lastReadId: number }
 	// A pop-up while the app is open: the same message a push would carry.
 	| { type: "notice"; notice: PushMessage }
+	// From the site owner's prank screen (shared/pranks.ts).
+	| { type: "prank"; prank: PrankDelivery }
 	// Someone in your circle came or went. `at` is null when they've hidden their status, and
 	// `announce` asks for an "is online" pop-up (they just opened the app; you want those).
 	| PresenceEvent;

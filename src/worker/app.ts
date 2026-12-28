@@ -17,6 +17,7 @@ import { quizRoutes } from "./routes/quiz.ts";
 import { reviewRoutes } from "./routes/review.ts";
 import { chatRoutes } from "./routes/chat.ts";
 import { groupRoutes } from "./routes/groups.ts";
+import { prankRoutes } from "./routes/pranks.ts";
 import { presenceRoutes } from "./routes/presence.ts";
 import { pushRoutes } from "./routes/push.ts";
 import { socialRoutes } from "./routes/social.ts";
@@ -77,6 +78,7 @@ app.route("/", chatRoutes);
 app.route("/", groupRoutes);
 app.route("/", pushRoutes);
 app.route("/", presenceRoutes);
+app.route("/", prankRoutes);
 app.route("/", quizRoutes);
 
 app.notFound((c) => c.json({ error: "Not found" }, 404));

@@ -9,6 +9,7 @@ import type { MeRef, Section } from "../../shared/nav.ts";
 import { useAuth } from "../auth.tsx";
 import { ChatProvider, useChatLive } from "../chat/live.tsx";
 import { PresenceProvider } from "../presence.tsx";
+import { PrankLayer } from "./Pranks.tsx";
 import { Toasts } from "./Toasts.tsx";
 import { platform } from "../platform.ts";
 import { syncSubscription } from "../push.ts";
@@ -311,6 +312,7 @@ function Shell() {
 			</main>
 			<ScrollRestoration />
 			<Toasts />
+			<PrankLayer />
 			<TabBar section={section} />
 		</div>
 	);
@@ -605,6 +607,7 @@ function Sidebar({ section }: { section: Section }) {
 						<SubLink to="/friends" label="Friends" />
 						<SubLink to="/groups" label="Groups" end />
 						<SubLink to="/account" label="Settings" />
+						{me?.owner && <SubLink to="/pranks" label="Pranks" />}
 						{me?.role === "admin" && <SubLink to="/admin" label="Admin" />}
 					</SideSection>
 				</ul>

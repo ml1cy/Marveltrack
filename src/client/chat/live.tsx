@@ -48,6 +48,10 @@ function isChatEvent(v: unknown): v is ChatEvent {
 	if (typeof v !== "object" || v === null || !("type" in v)) {
 		return false;
 	}
+	if (v.type === "prank") {
+		const p = "prank" in v ? v.prank : null;
+		return typeof p === "object" && p !== null && "kind" in p && "id" in p;
+	}
 	if (v.type === "presence") {
 		return "id" in v && typeof v.id === "number" && "online" in v && typeof v.online === "boolean";
 	}

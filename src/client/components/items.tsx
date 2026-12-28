@@ -27,7 +27,7 @@ const FOCUSABLE =
 // The element that most recently lost focus: when a sheet opens with an autoFocus field,
 // focus has already left the opener by the time the sheet's effect runs.
 let lastFocus: EventTarget | null = null;
-const isFocusable = (t: unknown): t is HTMLElement =>
+export const isFocusable = (t: unknown): t is HTMLElement =>
 	typeof t === "object" && t !== null && "focus" in t && "isConnected" in t;
 if (typeof document !== "undefined") {
 	document.addEventListener("focusout", (e) => {
@@ -36,7 +36,7 @@ if (typeof document !== "undefined") {
 }
 
 /** Keep Tab inside the dialog: wrap from the last focusable element to the first and back. */
-function trapTab(e: globalThis.KeyboardEvent, box: HTMLElement) {
+export function trapTab(e: globalThis.KeyboardEvent, box: HTMLElement) {
 	const items = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent);
 	const first = items[0];
 	const last = items.at(-1);

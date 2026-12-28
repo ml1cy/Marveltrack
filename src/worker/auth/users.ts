@@ -7,11 +7,16 @@ type UserRow = {
 	emoji: string;
 	avatar_url: string | null;
 	role: "admin" | "member";
+	owner: number | null;
 };
 
 export async function getMe(d1: D1Database, id: number): Promise<Me | null> {
 	const row = await d1
-		.prepare("SELECT id, username, display_name, emoji, avatar_url, role FROM users WHERE id = ?1")
+		.prepare(
+			`SELECT id, username, display_name, emoji, avatar_url, role,
+				(id = (SELECT CAST(value AS INTEGER) FROM settings WHERE key = 'site_owner')) AS owner
+			FROM users WHERE id = ?1`,
+		)
 		.bind(id)
 		.first<UserRow>();
 	return row
@@ -22,6 +27,7 @@ export async function getMe(d1: D1Database, id: number): Promise<Me | null> {
 				emoji: row.emoji,
 				avatarUrl: row.avatar_url,
 				role: row.role,
+				...(row.owner === 1 ? { owner: true as const } : null),
 			}
 		: null;
 }
@@ -54,6 +60,22 @@ export async function setupAvailable(env: Env): Promise<boolean> {
  * Only succeeds while no admin has an account. Returns the user id.
  */
 export async function claimFirstAdmin(
+	d1: D1Database,
+	username: string,
+	passwordHash: string,
+): Promise<number | null> {
+	const id = await claimOrCreateAdmin(d1, username, passwordHash);
+	if (id !== null) {
+		// Whoever sets the site up owns it (see migration 0013).
+		await d1
+			.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('site_owner', ?1)")
+			.bind(String(id))
+			.run();
+	}
+	return id;
+}
+
+async function claimOrCreateAdmin(
 	d1: D1Database,
 	username: string,
 	passwordHash: string,
