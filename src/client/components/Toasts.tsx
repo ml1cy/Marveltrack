@@ -1,6 +1,7 @@
-// Pop-ups while the app is open: anything a push notification would say (if you want that kind),
-// someone in your circle coming online after a while away, and badges you earn. They come over
-// the live connection, so they work with push turned off. Tap one to go there.
+// Pop-ups while the app is open, as small banners that slide in from the left: anything a push
+// notification would say (if you want that kind), someone in your circle opening the app, and
+// badges you earn. They come over the live connection, so they work with push turned off. Tap one
+// to go there; swipe it left or tap ✕ to dismiss.
 
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -18,7 +19,7 @@ type Toast = {
 	url: string;
 };
 
-const SHOW_MS = 6000;
+const SHOW_MS = 5000;
 const MAX = 3;
 
 const ICON: Record<NoticeKind | "test", string> = {
@@ -86,8 +87,8 @@ export function Toasts() {
 							key: `online:${person.id}`,
 							icon: person.emoji,
 							title: `${person.displayName} is online`,
-							body: "Say hi",
-							url: `/chat/messages/${person.id}`,
+							body: "",
+							url: `/chat/messages/${person.username}`,
 						});
 					}
 				}
@@ -96,9 +97,10 @@ export function Toasts() {
 	);
 
 	return (
-		<div className="pointer-events-none fixed inset-x-0 top-[calc(var(--bar-top)+0.5rem)] z-50 flex flex-col items-center gap-2 px-3 lg:top-auto lg:right-6 lg:bottom-6 lg:left-auto lg:w-96 lg:flex-col-reverse lg:items-end lg:px-0">
+		// Phones: under the top bar. Computers: beside the sidebar, at the top.
+		<div className="pointer-events-none fixed top-[calc(var(--bar-top)+0.5rem)] left-0 z-50 flex flex-col items-start gap-1.5 lg:top-4 lg:left-64">
 			{toasts.map((t) => (
-				<ToastCard
+				<Banner
 					key={t.key}
 					toast={t}
 					onOpen={() => {
@@ -115,7 +117,10 @@ export function Toasts() {
 	);
 }
 
-function ToastCard({
+const LEAVE_MS = 200;
+
+/** A small banner that slides in from the left edge, and back out. */
+function Banner({
 	toast,
 	onOpen,
 	onDismiss,
@@ -125,21 +130,29 @@ function ToastCard({
 	onDismiss: (key: string) => void;
 }) {
 	const { key } = toast;
-	const onClose = useCallback(() => onDismiss(key), [onDismiss, key]);
+	const [leaving, setLeaving] = useState(false);
 	const [paused, setPaused] = useState(false);
 	const [dx, setDx] = useState(0);
 	const start = useRef<number | null>(null);
 	const moved = useRef(false);
 
+	const close = useCallback(() => setLeaving(true), []);
 	useEffect(() => {
-		if (paused) {
+		if (!leaving) {
 			return;
 		}
-		const timer = setTimeout(onClose, SHOW_MS);
+		const timer = setTimeout(() => onDismiss(key), LEAVE_MS);
 		return () => clearTimeout(timer);
-	}, [paused, onClose]);
+	}, [leaving, onDismiss, key]);
+	useEffect(() => {
+		if (paused || leaving) {
+			return;
+		}
+		const timer = setTimeout(close, SHOW_MS);
+		return () => clearTimeout(timer);
+	}, [paused, leaving, close]);
 
-	// Swipe sideways to dismiss (touch and pen); a tap still opens it.
+	// Swipe it back to the left to dismiss (touch and pen); a tap still opens it.
 	const down = (e: ReactPointerEvent) => {
 		if (e.pointerType !== "mouse") {
 			start.current = e.clientX;
@@ -148,8 +161,8 @@ function ToastCard({
 	};
 	const move = (e: ReactPointerEvent) => {
 		if (start.current !== null) {
-			const d = e.clientX - start.current;
-			if (Math.abs(d) > 8) {
+			const d = Math.min(0, e.clientX - start.current);
+			if (d < -8) {
 				moved.current = true;
 			}
 			setDx(d);
@@ -160,8 +173,8 @@ function ToastCard({
 			return;
 		}
 		start.current = null;
-		if (Math.abs(dx) > 80) {
-			onClose();
+		if (dx < -50) {
+			close();
 		} else {
 			setDx(0);
 		}
@@ -169,12 +182,8 @@ function ToastCard({
 
 	return (
 		<div
-			className="toast pointer-events-auto flex w-full max-w-sm items-stretch overflow-hidden rounded-2xl border border-line bg-panel-2 shadow-xl shadow-black/60 android:rounded-3xl"
-			style={{
-				transform: dx ? `translateX(${dx}px)` : undefined,
-				opacity: dx ? Math.max(0.2, 1 - Math.abs(dx) / 200) : undefined,
-				touchAction: "pan-y",
-			}}
+			className={`toast pointer-events-auto flex max-w-[min(22rem,calc(100vw-2.5rem))] items-center rounded-r-full border border-l-[3px] border-line border-l-gold bg-panel-2 shadow-lg shadow-black/60 ${leaving ? "banner-out" : "banner-in"}`}
+			style={{ transform: dx ? `translateX(${dx}px)` : undefined, touchAction: "pan-y" }}
 			onPointerEnter={() => setPaused(true)}
 			onPointerLeave={() => setPaused(false)}
 			onFocus={() => setPaused(true)}
@@ -186,29 +195,26 @@ function ToastCard({
 		>
 			<button
 				type="button"
-				className="flex min-w-0 flex-1 items-start gap-3 p-3 text-left"
+				className="flex min-h-10 min-w-0 items-center gap-2 py-1.5 pr-1 pl-2.5 text-left text-sm"
 				onClick={() => {
 					if (!moved.current) {
 						onOpen();
 					}
 				}}
 			>
-				<span
-					aria-hidden
-					className="grid size-9 shrink-0 place-items-center rounded-full bg-panel text-xl"
-				>
+				<span aria-hidden className="shrink-0 text-lg leading-none">
 					{toast.icon}
 				</span>
-				<span className="min-w-0">
-					<span className="block truncate text-sm font-semibold">{toast.title}</span>
-					<span className="line-clamp-2 text-sm text-muted">{toast.body}</span>
+				<span className="min-w-0 truncate">
+					<span className="font-semibold">{toast.title}</span>
+					{toast.body && <span className="text-muted"> · {toast.body}</span>}
 				</span>
 			</button>
 			<button
 				type="button"
 				aria-label="Dismiss"
-				className="grid w-10 shrink-0 place-items-center text-muted hover:text-white"
-				onClick={onClose}
+				className="mr-1 grid size-8 shrink-0 place-items-center rounded-full text-xs text-muted hover:bg-panel hover:text-white"
+				onClick={close}
 			>
 				<span aria-hidden>✕</span>
 			</button>

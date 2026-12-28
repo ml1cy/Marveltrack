@@ -777,7 +777,7 @@ export type ChatEvent =
 	// A pop-up while the app is open: the same message a push would carry.
 	| { type: "notice"; notice: PushMessage }
 	// Someone in your circle came or went. `at` is null when they've hidden their status, and
-	// `announce` asks for an "is online" pop-up (they'd been away a while; you want those).
+	// `announce` asks for an "is online" pop-up (they just opened the app; you want those).
 	| PresenceEvent;
 
 export type PresenceEvent = {

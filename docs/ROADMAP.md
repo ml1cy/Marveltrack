@@ -43,7 +43,7 @@ Five tabs (Home, Browse, Crew, Chat, You) instead of seven, with a Crew page and
 
 ## Done: online status and pop-ups
 
-Green dots and "last active" for your groups and friends (with a switch to hide yours), and pop-ups in the app for everything push covers, friends coming online and badges you earn. Everyone's tier lists are one tap away from the tier list pages again.
+Green dots and "last active" for your groups and friends (with a switch to hide yours), and small banners in the app for everything push covers, friends opening the app and badges you earn. Everyone's tier lists are one tap away from the tier list pages again.
 
 ## Next up
 

@@ -97,7 +97,7 @@ npm run --silent vapid | cf workers secrets update VAPID_KEY
 
 Until it's set, the Notifications section says push isn't set up. Replacing the key later turns notifications off on every device until each person turns them on again.
 
-While the app is open, the same things pop up on screen instead, along with friends coming online after a while away and badges you earn. That works with push off too. Each kind can be turned off under Account → Notifications.
+While the app is open, the same things pop up on screen instead, along with friends opening the app and badges you earn, as small banners that slide in from the left. That works with push off too. Each kind can be turned off under Account → Notifications.
 
 ## Online status
 

@@ -19,7 +19,7 @@ const KIND: Record<NoticeKind, { label: string; hint: string }> = {
 	friends: { label: "Friends and groups", hint: "Friend requests, and invitations to a group" },
 	online: {
 		label: "Friends coming online",
-		hint: "In the app only, when they've been away a while",
+		hint: "In the app only, each time they open it",
 	},
 	badges: { label: "Badges you earn", hint: "In the app only, the moment you earn one" },
 };

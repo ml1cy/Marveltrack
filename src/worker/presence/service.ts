@@ -5,9 +5,6 @@
 import type { PresenceEntry, PresenceEvent, PresenceSnapshot } from "../../shared/api.ts";
 import { circleIdsSql } from "../groups/scope.ts";
 
-/** Coming back after this long away gets an "is online" pop-up for the people who want them. */
-export const ANNOUNCE_AFTER_MS = 30 * 60_000;
-
 type Subject = { hidden: boolean; lastSeenAt: number | null };
 export type Watcher = { id: number; wantsOnline: boolean };
 
@@ -42,8 +39,9 @@ export async function touchLastSeen(d1: D1Database, userId: number, at: number):
 }
 
 /**
- * The event for a change, and who gets which copy: people who want "is online" pop-ups get one
- * that asks for it, when the person had been away a while. Pure, so it's tested directly.
+ * The event for a change, and who gets which copy: each time someone opens the app (comes online
+ * after the grace period), people who want "is online" pop-ups get a copy that asks for one.
+ * Pure, so it's tested directly.
  */
 export function presenceMessages(
 	userId: number,
@@ -56,9 +54,7 @@ export function presenceMessages(
 		return [];
 	}
 	const event: PresenceEvent = { type: "presence", id: userId, online, at };
-	const announce =
-		online && (before.lastSeenAt === null || at - before.lastSeenAt >= ANNOUNCE_AFTER_MS);
-	if (!announce) {
+	if (!online) {
 		return [{ event, to: audience.map((w) => w.id) }];
 	}
 	const loud: Array<number> = [];

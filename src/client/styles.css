@@ -135,6 +135,25 @@ html[data-touch]:has(
 }
 
 /* Year in review: each page slides in like a turned comic page. */
+/* Pop-up banners slide in from the left edge and back out. */
+.banner-in {
+	animation: banner-in 260ms cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+.banner-out {
+	animation: banner-out 200ms ease-in forwards;
+}
+@keyframes banner-in {
+	from {
+		transform: translateX(-105%);
+	}
+}
+@keyframes banner-out {
+	to {
+		transform: translateX(-105%);
+		opacity: 0;
+	}
+}
+
 @keyframes review-in {
 	from {
 		opacity: 0;

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 import type { ChatEvent, PresenceSnapshot } from "../src/shared/api.ts";
 import app from "../src/worker/app.ts";
 import { AWAY_GRACE_MS, chatHub } from "../src/worker/chat/hub.ts";
-import { ANNOUNCE_AFTER_MS, presenceMessages } from "../src/worker/presence/service.ts";
+import { presenceMessages } from "../src/worker/presence/service.ts";
 import { noticeBadges } from "../src/worker/push/events.ts";
 import { accept, call, invite, tokenFrom, twoMembers, userIdByName } from "./helpers.ts";
 
@@ -12,26 +12,24 @@ describe("presence rules", () => {
 		{ id: 2, wantsOnline: true },
 		{ id: 3, wantsOnline: false },
 	];
-	const at = 10 * ANNOUNCE_AFTER_MS;
+	const at = 1_800_000_000_000;
 
 	it("sends nothing about someone who hides their status", () => {
 		expect(presenceMessages(1, true, at, { hidden: true, lastSeenAt: null }, audience)).toEqual([]);
 	});
 
-	it("asks for an 'is online' pop-up only after a while away, and only from those who want it", () => {
-		const back = presenceMessages(1, true, at, { hidden: false, lastSeenAt: 0 }, audience);
-		expect(back).toEqual([
+	it("asks for an 'is online' pop-up each time, only from those who want it", () => {
+		const expected = [
 			{ event: { type: "presence", id: 1, online: true, at, announce: true }, to: [2] },
 			{ event: { type: "presence", id: 1, online: true, at }, to: [3] },
-		]);
-		const soon = presenceMessages(
-			1,
-			true,
-			at,
-			{ hidden: false, lastSeenAt: at - ANNOUNCE_AFTER_MS + 1 },
-			audience,
+		];
+		expect(presenceMessages(1, true, at, { hidden: false, lastSeenAt: null }, audience)).toEqual(
+			expected,
 		);
-		expect(soon).toEqual([{ event: { type: "presence", id: 1, online: true, at }, to: [2, 3] }]);
+		// Even if they were only just here.
+		expect(
+			presenceMessages(1, true, at, { hidden: false, lastSeenAt: at - 60_000 }, audience),
+		).toEqual(expected);
 		const gone = presenceMessages(1, false, at, { hidden: false, lastSeenAt: 0 }, audience);
 		expect(gone).toEqual([{ event: { type: "presence", id: 1, online: false, at }, to: [2, 3] }]);
 	});
@@ -122,7 +120,7 @@ describe("online status", () => {
 		]);
 		phone.ws.send("here");
 		const came = await until(watcher, about(lucasId));
-		// First time ever: worth announcing.
+		// Opening the app: announced.
 		expect(came).toMatchObject({ online: true, announce: true });
 		expect((await presence(admin)).body.people[0]).toMatchObject({ id: lucasId, online: true });
 
@@ -144,13 +142,12 @@ describe("online status", () => {
 		expect(snapshot?.online).toBe(false);
 		expect(snapshot?.lastSeenAt).toBeGreaterThan(Date.now() - 60_000);
 
-		// Back within half an hour: online again, but no pop-up.
+		// Opening the app again a minute later: online, with a pop-up again.
 		watcher.events.length = 0;
 		const again = await connect(lucas);
 		again.ws.send("here");
 		const back = await until(watcher, about(lucasId));
-		expect(back).toMatchObject({ online: true });
-		expect("announce" in back).toBe(false);
+		expect(back).toMatchObject({ online: true, announce: true });
 	});
 
 	it("leaves out the 'is online' pop-up for people who turned it off", async () => {
