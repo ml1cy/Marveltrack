@@ -7,6 +7,7 @@ import { useChatLive } from "../chat/live.tsx";
 import { itemLabel } from "../components/items.tsx";
 import { ErrorNote, Spinner, tabClass, tabsClass } from "../components/ui.tsx";
 import { Poster, profilePath } from "../components/watch.tsx";
+import { Avatar, StatusLine } from "../presence.tsx";
 
 // Fill the screen between the app bars, so only the messages scroll.
 const FULL =
@@ -171,8 +172,8 @@ export function MessagesPage() {
 										key={d.thread}
 										to={`/chat/messages/${d.other.username ?? d.other.id}`}
 										icon={
-											<span aria-hidden className="w-10 text-center text-3xl">
-												{d.other.emoji}
+											<span className="flex w-10 justify-center">
+												<Avatar id={d.other.id} emoji={d.other.emoji} className="text-3xl" />
 											</span>
 										}
 										name={d.other.displayName}
@@ -202,9 +203,7 @@ export function MessagesPage() {
 											to={`/chat/messages/${m.username}`}
 											className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-line bg-panel-2 py-1 pr-3 pl-1.5 text-sm font-semibold hover:border-zinc-500"
 										>
-											<span aria-hidden className="text-2xl">
-												{m.emoji}
-											</span>
+											<Avatar id={m.id} emoji={m.emoji} dot="ring-panel-2" />
 											{m.displayName}
 										</Link>
 									</li>
@@ -244,9 +243,12 @@ export function DirectMessagePage() {
 					<span className="truncate">{other ? other.displayName : "Message"}</span>
 				</h1>
 				{other && (
-					<Link to={profilePath(other)} className="ml-auto shrink-0 text-sm text-gold underline">
-						Profile
-					</Link>
+					<span className="ml-auto flex shrink-0 items-center gap-3 text-sm">
+						<StatusLine id={other.id} />
+						<Link to={profilePath(other)} className="text-gold underline">
+							Profile
+						</Link>
+					</span>
 				)}
 			</div>
 			<ErrorNote error={error} />

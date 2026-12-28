@@ -1,7 +1,7 @@
 // Marvel Tracker service worker: makes the app installable and quick to start, keeps the app
 // shell and posters available offline, and shows push notifications. The API is never cached:
 // watch data is always live.
-const VERSION = "v8";
+const VERSION = "v9";
 const SHELL = `shell-${VERSION}`;
 const STATIC = `static-${VERSION}`;
 const IMAGES = "tmdb-images-v1";
@@ -126,6 +126,16 @@ function formatWhen(ms) {
 	return `${at.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })} at ${time}`;
 }
 
+const SKIP_WHEN_FOCUSED =
+	/Chrome\/|Chromium\/|Edg\//.test(self.navigator.userAgent) &&
+	!/iPhone|iPad|CriOS|EdgiOS/.test(self.navigator.userAgent);
+
+/** Whether a window of the app is open, visible and focused. */
+async function appInFront() {
+	const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+	return windows.some((w) => w.focused && w.visibilityState === "visible");
+}
+
 self.addEventListener("push", (event) => {
 	let data = {};
 	try {
@@ -137,7 +147,7 @@ self.addEventListener("push", (event) => {
 		typeof data.when === "number"
 			? String(data.body ?? "").replace("{when}", formatWhen(data.when))
 			: String(data.body ?? "");
-	event.waitUntil(
+	const show = () =>
 		self.registration.showNotification(data.title || "Marvel Tracker", {
 			body,
 			tag: data.tag,
@@ -146,6 +156,16 @@ self.addEventListener("push", (event) => {
 			icon: "/icon-192.png",
 			badge: "/badge-96.png",
 			data: { url: typeof data.url === "string" ? data.url : "/" },
+		});
+	event.waitUntil(
+		appInFront().then((front) => {
+			// The app already popped this up on screen. Chromium browsers allow skipping the system
+			// notification while a window is focused; Safari and Firefox count that against the site,
+			// so they always get one. Tests always get one.
+			if (front && SKIP_WHEN_FOCUSED && data.kind !== "test") {
+				return undefined;
+			}
+			return show();
 		}),
 	);
 });

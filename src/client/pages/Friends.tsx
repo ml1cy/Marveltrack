@@ -7,6 +7,7 @@ import { ActivityFeed } from "../components/activity.tsx";
 import { Button, Card, ErrorNote, Heading, Spinner, inputClass } from "../components/ui.tsx";
 import { profilePath } from "../components/watch.tsx";
 import { useApi } from "../useApi.ts";
+import { Avatar, StatusLine } from "../presence.tsx";
 
 const RELATION_NOTE: Record<FriendRelation, string> = {
 	self: "That's you.",
@@ -164,12 +165,13 @@ export function FriendsPage() {
 function Person({ person }: { person: Friend }) {
 	return (
 		<span className="flex min-w-0 items-center gap-3">
-			<span className="text-2xl" aria-hidden>
-				{person.emoji}
-			</span>
+			<Avatar id={person.id} emoji={person.emoji} />
 			<span className="min-w-0">
 				<span className="block truncate font-medium">{person.displayName}</span>
-				{person.username && <span className="text-sm text-muted">@{person.username}</span>}
+				<span className="flex flex-wrap gap-x-2 text-sm text-muted">
+					{person.username && <span>@{person.username}</span>}
+					<StatusLine id={person.id} />
+				</span>
 			</span>
 		</span>
 	);

@@ -1,7 +1,7 @@
 // A chat thread: messages, live updates, reactions, and the box to write in. Used by the crew
 // room, DMs and the discussion on each movie and season.
 
-import type { FormEvent, KeyboardEvent, ReactNode } from "react";
+import type { FormEvent, KeyboardEvent, PointerEvent, ReactNode } from "react";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import type {
@@ -332,6 +332,15 @@ function EditBox({
 	);
 }
 
+/**
+ * Pressing Send (or the spoiler switch) keeps the focus, and the keyboard, in the message box.
+ * Otherwise the tab bar comes back mid-tap on phones (it hides while typing), the layout jumps,
+ * and the tap can land beside the button.
+ */
+function keepTyping(e: PointerEvent<HTMLButtonElement>) {
+	e.preventDefault();
+}
+
 function Composer({
 	thread,
 	placeholder,
@@ -441,6 +450,7 @@ function Composer({
 					<button
 						type="button"
 						aria-pressed={spoiler}
+						onPointerDown={keepTyping}
 						onClick={() => setSpoiler((s) => !s)}
 						aria-label="Spoiler"
 						title="Blur this message until people tap it"
@@ -470,6 +480,7 @@ function Composer({
 				/>
 				<button
 					type="submit"
+					onPointerDown={keepTyping}
 					disabled={!canSend}
 					className="h-10 shrink-0 rounded-lg bg-hero px-4 text-sm font-semibold text-white hover:bg-hero-dark disabled:opacity-50"
 				>
@@ -570,7 +581,10 @@ export function ChatThread({
 			return;
 		}
 		return live.subscribe((event) => {
-			if (event.type !== "read" && event.message.thread === thread) {
+			if (
+				(event.type === "message" || event.type === "update") &&
+				event.message.thread === thread
+			) {
 				setMessages((current) =>
 					event.type === "update" && !current.some((m) => m.id === event.message.id)
 						? current

@@ -118,7 +118,13 @@ export function YouHub() {
 						to="/account#notifications"
 						icon="🔔"
 						title="Notifications"
-						detail="This device, and what to be told about"
+						detail="Pop-ups, push on this device, what to be told about"
+					/>
+					<LinkRow
+						to="/account#online-status"
+						icon="🟢"
+						title="Online status"
+						detail="Who sees when you're on"
 					/>
 					<LinkRow
 						to="/account#install"

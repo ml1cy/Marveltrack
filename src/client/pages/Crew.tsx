@@ -11,6 +11,7 @@ import { NoGroup } from "../components/groups.tsx";
 import { formatDateTime, fromNow, itemLabel } from "../components/items.tsx";
 import { Heading, LinkRow, RowGroup, SectionTitle, Spinner } from "../components/ui.tsx";
 import { useApi } from "../useApi.ts";
+import { Avatar, usePresence } from "../presence.tsx";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -163,8 +164,8 @@ export function CrewHub() {
 							<LinkRow
 								to="/tiers/group"
 								icon="🏅"
-								title="Group tier list"
-								detail="Everyone's tier lists, averaged"
+								title="Tier lists"
+								detail="The group average, and everyone's own lists"
 							/>
 						</RowGroup>
 					</section>
@@ -257,6 +258,12 @@ function People({
 	groupId: number;
 	runs: boolean;
 }) {
+	const { people } = usePresence();
+	const online = members.filter((m) => m.id !== meId && people.get(m.id)?.online).length;
+	// Who's on right now first, then the rest in their usual order.
+	const sorted = [...members].sort(
+		(a, b) => Number(Boolean(people.get(b.id)?.online)) - Number(Boolean(people.get(a.id)?.online)),
+	);
 	return (
 		<section aria-labelledby="people">
 			<SectionTitle
@@ -271,17 +278,18 @@ function People({
 				}
 			>
 				People
+				{online > 0 && (
+					<span className="ml-2 text-sm font-normal text-emerald-300">{online} online</span>
+				)}
 			</SectionTitle>
 			<ul className="flex flex-wrap gap-2">
-				{members.map((m) => (
+				{sorted.map((m) => (
 					<li key={m.id}>
 						<Link
 							to={`/u/${m.username ?? m.id}`}
 							className="flex min-h-11 items-center gap-2 rounded-full border border-line bg-panel py-1 pr-3.5 pl-1.5 hover:border-zinc-500"
 						>
-							<span className={`text-2xl ${m.claimed ? "" : "opacity-40"}`} aria-hidden>
-								{m.emoji}
-							</span>
+							<Avatar id={m.id} emoji={m.emoji} faded={!m.claimed} />
 							<span className="text-sm font-medium">
 								{m.displayName}
 								{m.id === meId && <span className="text-muted"> (you)</span>}

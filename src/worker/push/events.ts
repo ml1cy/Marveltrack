@@ -2,7 +2,9 @@
 // Each only queues; the after-mutation work sends them once the response is out.
 import type { ChatMessage, Me } from "../../shared/api.ts";
 import { groupMemberIds } from "../groups/scope.ts";
-import { notify } from "./service.ts";
+import { BADGES } from "../../shared/badges.ts";
+import type { LiveBatch } from "./service.ts";
+import { deliverLive, notify } from "./service.ts";
 
 type Group = { id: number; name: string; emoji: string };
 
@@ -38,7 +40,7 @@ export async function notifyChat(
 			{
 				title: named(sender),
 				body: chatPreview(message),
-				url: `/chat/messages/${sender.id}`,
+				url: `/chat/messages/${sender.username ?? sender.id}`,
 				tag: message.thread,
 			},
 			{ ttl: 86_400, urgency: "high", topic: true },
@@ -184,4 +186,43 @@ export async function notifyGroupAsk(
 		},
 		{ ttl: 7 * 86_400 },
 	);
+}
+
+/** A pop-up (never a push) for each badge someone just earned, if they have the app open. */
+export async function noticeBadges(
+	d1: D1Database,
+	made: Array<{ userId: number; key: string }>,
+): Promise<void> {
+	if (made.length === 0) {
+		return;
+	}
+	const ids = [...new Set(made.map((m) => m.userId))];
+	const { results } = await d1
+		.prepare(
+			`SELECT id, username FROM users WHERE id IN (${ids.map((_, i) => `?${i + 1}`).join(", ")})`,
+		)
+		.bind(...ids)
+		.all<{ id: number; username: string | null }>();
+	const names = new Map(results.map((r) => [r.id, r.username]));
+	const live: LiveBatch = [];
+	for (const m of made) {
+		const badge = BADGES.find((b) => b.key === m.key);
+		const username = names.get(m.userId);
+		if (!badge || !username) {
+			continue;
+		}
+		await notify(
+			d1,
+			"badges",
+			[m.userId],
+			{
+				title: `${badge.icon} Badge earned: ${badge.name}`,
+				body: badge.description,
+				url: `/u/${username}#badges`,
+				tag: `badge:${m.key}`,
+			},
+			{ ttl: 3600, live },
+		);
+	}
+	await deliverLive(live);
 }

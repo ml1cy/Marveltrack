@@ -773,7 +773,20 @@ export type ChatInbox = {
 export type ChatEvent =
 	| { type: "message"; message: ChatMessage }
 	| { type: "update"; message: ChatMessage }
-	| { type: "read"; thread: string; lastReadId: number };
+	| { type: "read"; thread: string; lastReadId: number }
+	// A pop-up while the app is open: the same message a push would carry.
+	| { type: "notice"; notice: PushMessage }
+	// Someone in your circle came or went. `at` is null when they've hidden their status, and
+	// `announce` asks for an "is online" pop-up (they'd been away a while; you want those).
+	| PresenceEvent;
+
+export type PresenceEvent = {
+	type: "presence";
+	id: number;
+	online: boolean;
+	at: number | null;
+	announce?: boolean;
+};
 
 // ---------- Friend groups & friends ----------
 
@@ -845,6 +858,20 @@ export type FoundPerson = {
 	relation: FriendRelation;
 };
 
+// ---------- Online status ----------
+
+export type PresenceEntry = {
+	id: number;
+	username: string;
+	displayName: string;
+	emoji: string;
+	online: boolean;
+	lastSeenAt: number | null;
+};
+
+/** GET /api/presence: your circle's status. Hiding your own hides everyone else's from you. */
+export type PresenceSnapshot = { hidden: boolean; people: Array<PresenceEntry> };
+
 // ---------- Push notifications ----------
 
 /** What a member can be notified about; each can be turned off. */
@@ -859,7 +886,14 @@ export const PUSH_KINDS = [
 	"friends",
 ] as const;
 export type PushKind = (typeof PUSH_KINDS)[number];
-export type PushPrefs = Record<PushKind, boolean>;
+
+/** Everything above pops up in the app too; these only pop up in the app, never as a push. */
+export const TOAST_ONLY_KINDS = ["online", "badges"] as const;
+export const NOTICE_KINDS = [...PUSH_KINDS, ...TOAST_ONLY_KINDS] as const;
+export type NoticeKind = (typeof NOTICE_KINDS)[number];
+export const isPushKind = (kind: string): kind is PushKind =>
+	(PUSH_KINDS as ReadonlyArray<string>).includes(kind);
+export type PushPrefs = Record<NoticeKind, boolean>;
 
 // The group room can be busy, so it starts off; everything else starts on.
 export const PUSH_DEFAULTS: PushPrefs = {
@@ -871,6 +905,8 @@ export const PUSH_DEFAULTS: PushPrefs = {
 	quiz: true,
 	releases: true,
 	friends: true,
+	online: true,
+	badges: true,
 };
 
 export type PushDevice = {
@@ -893,7 +929,7 @@ export type PushSettings = {
 
 /** What the service worker receives. `{when}` in the body is replaced with `when`, in local time. */
 export type PushMessage = {
-	kind: PushKind | "test";
+	kind: NoticeKind | "test";
 	title: string;
 	body: string;
 	url: string;

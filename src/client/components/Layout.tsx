@@ -8,6 +8,8 @@ import { SECTIONS, SECTION_LABEL, SECTION_ROOT, parentFor, sectionFor } from "..
 import type { MeRef, Section } from "../../shared/nav.ts";
 import { useAuth } from "../auth.tsx";
 import { ChatProvider, useChatLive } from "../chat/live.tsx";
+import { PresenceProvider } from "../presence.tsx";
+import { Toasts } from "./Toasts.tsx";
 import { platform } from "../platform.ts";
 import { syncSubscription } from "../push.ts";
 import { useOnline } from "../pwa.ts";
@@ -78,7 +80,9 @@ function usePage(pathname: string) {
 export function Layout() {
 	return (
 		<ChatProvider>
-			<Shell />
+			<PresenceProvider>
+				<Shell />
+			</PresenceProvider>
 		</ChatProvider>
 	);
 }
@@ -306,6 +310,7 @@ function Shell() {
 				)}
 			</main>
 			<ScrollRestoration />
+			<Toasts />
 			<TabBar section={section} />
 		</div>
 	);
@@ -573,7 +578,7 @@ function Sidebar({ section }: { section: Section }) {
 						<SubLink to="/parties" label="Watch parties" />
 						<SubLink to="/quiz" label="Quiz" />
 						<SubLink to="/leaderboards" label="Leaderboards" />
-						<SubLink to="/tiers/group" label="Group tier list" />
+						<SubLink to="/tiers/group" label="Tier lists" />
 						<SubLink to="/activity" label="Activity" />
 						<SubLink to={`/review/${year}`} label={`${year} in review`} />
 					</SideSection>

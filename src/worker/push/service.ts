@@ -9,15 +9,16 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import type {
 	ActivityType,
+	NoticeKind,
 	PushDevice,
-	PushKind,
 	PushMessage,
 	PushPrefs,
 	PushSettings,
 	TierItem,
 } from "../../shared/api.ts";
-import { PUSH_DEFAULTS, PUSH_KINDS } from "../../shared/api.ts";
+import { NOTICE_KINDS, PUSH_DEFAULTS, PUSH_KINDS, isPushKind } from "../../shared/api.ts";
 import { itemIndex, loadCatalogRecords, targetKey } from "../opinions/service.ts";
+import { chatHub } from "../chat/hub.ts";
 import { loadActivity } from "../social/service.ts";
 import type { PushOptions, PushTarget, VapidKey } from "./webpush.ts";
 import { loadVapidKey, pushRequest, vapidHeader } from "./webpush.ts";
@@ -96,7 +97,7 @@ export function deviceLabel(userAgent: string | undefined): string | null {
 
 // Stored preferences: known kinds only, anything that isn't a boolean ignored.
 const prefsSchema = z.object(
-	Object.fromEntries(PUSH_KINDS.map((k) => [k, z.boolean().optional().catch(undefined)])),
+	Object.fromEntries(NOTICE_KINDS.map((k) => [k, z.boolean().optional().catch(undefined)])),
 );
 
 export function parsePrefs(raw: string | null): PushPrefs {
@@ -255,16 +256,40 @@ const queuedSchema = z.object({
 });
 
 /**
- * Queues a notification for each of these members who has a device and wants this kind.
- * `ttl` (seconds) is how long it's still worth showing. Never throws: notifications are a bonus,
- * and the change that caused them has already happened.
+ * Pop-ups to send over the live connection. Callers that notify in a loop (the feed, reminders)
+ * collect them and send them in one go with `deliverLive`, so a busy run makes one call to the hub.
+ */
+export type LiveBatch = Array<{ to: Array<number>; event: string }>;
+
+export async function deliverLive(batch: LiveBatch): Promise<void> {
+	if (batch.length === 0) {
+		return;
+	}
+	try {
+		await chatHub().deliver(batch);
+	} catch (error) {
+		console.error("live notice failed", error instanceof Error ? error.message : "unknown");
+	}
+}
+
+/**
+ * Tells these members about something: a pop-up for anyone who has the app open, and a queued
+ * push for each who has a device. Either only if they want this kind. Pop-up-only kinds (online,
+ * badges) are never pushed. `ttl` (seconds) is how long a push is still worth showing. Never
+ * throws: notifications are a bonus, and the change that caused them has already happened.
  */
 export async function notify(
 	d1: D1Database,
-	kind: PushKind,
+	kind: NoticeKind,
 	userIds: Iterable<number>,
 	notice: Notice,
-	options: { ttl: number; urgency?: PushOptions["urgency"]; topic?: boolean },
+	options: {
+		ttl: number;
+		urgency?: PushOptions["urgency"];
+		topic?: boolean;
+		// Collect the pop-up here instead of sending it now.
+		live?: LiveBatch;
+	},
 	now = Date.now(),
 ): Promise<number> {
 	const ids = [...new Set(userIds)].filter((id) => Number.isSafeInteger(id) && id > 0);
@@ -279,26 +304,43 @@ export async function notify(
 		topic: options.topic && notice.tag ? topicFor(notice.tag) : undefined,
 	};
 	const payload = JSON.stringify(message);
+	const pref = [`$.${kind}`, PUSH_DEFAULTS[kind] ? 1 : 0] as const;
 	let queued = 0;
 	try {
+		const wanting: Array<number> = [];
 		for (let i = 0; i < ids.length; i += 90) {
 			const chunk = ids.slice(i, i + 90);
+			const { results } = await d1
+				.prepare(
+					`SELECT id FROM users WHERE id IN (${chunk.map((_, j) => `?${j + 3}`).join(", ")})
+						AND COALESCE(json_extract(push_prefs, ?1), ?2) = 1`,
+				)
+				.bind(...pref, ...chunk)
+				.all<{ id: number }>();
+			wanting.push(...results.map((r) => r.id));
+		}
+		if (wanting.length > 0) {
+			const pop: PushMessage = { kind, ...notice };
+			const entry = { to: wanting, event: JSON.stringify({ type: "notice", notice: pop }) };
+			if (options.live) {
+				options.live.push(entry);
+			} else {
+				await deliverLive([entry]);
+			}
+		}
+		if (!isPushKind(kind)) {
+			return 0;
+		}
+		for (let i = 0; i < wanting.length; i += 90) {
+			const chunk = wanting.slice(i, i + 90);
 			const res = await d1
 				.prepare(
 					`INSERT INTO push_outbox (user_id, payload, created_at, expires_at)
 					SELECT u.id, ?1, ?2, ?3 FROM users u
-					WHERE u.id IN (${chunk.map((_, j) => `?${j + 6}`).join(", ")})
-						AND EXISTS (SELECT 1 FROM push_subscriptions s WHERE s.user_id = u.id)
-						AND COALESCE(json_extract(u.push_prefs, ?4), ?5) = 1`,
+					WHERE u.id IN (${chunk.map((_, j) => `?${j + 4}`).join(", ")})
+						AND EXISTS (SELECT 1 FROM push_subscriptions s WHERE s.user_id = u.id)`,
 				)
-				.bind(
-					payload,
-					now,
-					now + options.ttl * 1000,
-					`$.${kind}`,
-					PUSH_DEFAULTS[kind] ? 1 : 0,
-					...chunk,
-				)
+				.bind(payload, now, now + options.ttl * 1000, ...chunk)
 				.run();
 			queued += res.meta.changes;
 		}
@@ -391,6 +433,7 @@ export async function collectFeed(d1: D1Database, now = Date.now()): Promise<num
 	const groupIds = [...new Set(events.flatMap((e) => (e.groupId === null ? [] : [e.groupId])))];
 	const [people, groups] = await Promise.all([loadPeople(d1, userIds), loadGroups(d1, groupIds)]);
 	let queued = 0;
+	const live: LiveBatch = [];
 	for (const e of events) {
 		const by = e.userId === null ? undefined : people.get(e.userId);
 		const group = e.groupId === null ? undefined : groups.get(e.groupId);
@@ -411,7 +454,7 @@ export async function collectFeed(d1: D1Database, now = Date.now()): Promise<num
 						url: `/parties${g}#party-${e.partyId ?? ""}`,
 						tag: `party:${e.partyId ?? e.id}`,
 					},
-					{ ttl: ttlUntil(e.scheduledAt, now, 86_400) },
+					{ ttl: ttlUntil(e.scheduledAt, now, 86_400), live },
 					now,
 				);
 				break;
@@ -426,7 +469,7 @@ export async function collectFeed(d1: D1Database, now = Date.now()): Promise<num
 						url: `/lists/polls${g}`,
 						tag: `poll:${e.pollId ?? e.id}`,
 					},
-					{ ttl: 86_400 },
+					{ ttl: 86_400, live },
 					now,
 				);
 				break;
@@ -443,7 +486,7 @@ export async function collectFeed(d1: D1Database, now = Date.now()): Promise<num
 						url: `/lists/polls${g}`,
 						tag: `poll:${e.pollId ?? e.id}`,
 					},
-					{ ttl: 86_400 },
+					{ ttl: 86_400, live },
 					now,
 				);
 				break;
@@ -458,7 +501,7 @@ export async function collectFeed(d1: D1Database, now = Date.now()): Promise<num
 							url: `/t/${e.item.slug}`,
 							tag: `released:${targetKey(e.item)}`,
 						},
-						{ ttl: 2 * 86_400, urgency: "low" },
+						{ ttl: 2 * 86_400, urgency: "low", live },
 						now,
 					);
 				}
@@ -467,6 +510,7 @@ export async function collectFeed(d1: D1Database, now = Date.now()): Promise<num
 				break;
 		}
 	}
+	await deliverLive(live);
 	return queued;
 }
 
@@ -476,13 +520,13 @@ const ttlUntil = (at: number | null, now: number, fallback: number) =>
 
 async function notifyEveryone(
 	d1: D1Database,
-	kind: PushKind,
+	kind: NoticeKind,
 	notice: Notice,
 	options: Parameters<typeof notify>[4],
 	now: number,
 ): Promise<number> {
 	const { results } = await d1
-		.prepare("SELECT DISTINCT user_id AS id FROM push_subscriptions")
+		.prepare("SELECT id FROM users WHERE username IS NOT NULL")
 		.all<{ id: number }>();
 	return notify(
 		d1,
@@ -569,6 +613,7 @@ export async function notifyReminders(
 	]);
 	const items = itemIndex(catalog);
 	let queued = 0;
+	const live: LiveBatch = [];
 	for (const p of parties) {
 		const who = rsvps.results.filter((r) => r.partyId === p.id).map((r) => r.userId);
 		if (p.hostId !== null) {
@@ -586,10 +631,11 @@ export async function notifyReminders(
 				url: `/parties${p.groupId === null ? "" : `?g=${p.groupId}`}#party-${p.id}`,
 				tag: `party:${p.id}`,
 			},
-			{ ttl: ttlUntil(p.scheduledAt, now, 3600), urgency: "high" },
+			{ ttl: ttlUntil(p.scheduledAt, now, 3600), urgency: "high", live },
 			now,
 		);
 	}
+	await deliverLive(live);
 	return queued;
 }
 

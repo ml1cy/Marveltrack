@@ -24,6 +24,7 @@ import { Link, NavLink, Navigate, useParams } from "react-router";
 import type {
 	Franchise,
 	GroupTierItem,
+	Member,
 	GroupTierList,
 	Tier,
 	TierItem,
@@ -44,6 +45,7 @@ import {
 	tabsClass,
 } from "../components/ui.tsx";
 import { Poster, profilePath } from "../components/watch.tsx";
+import { Avatar } from "../presence.tsx";
 import { useApi } from "../useApi.ts";
 
 type ContainerId = Tier | "tray";
@@ -63,14 +65,40 @@ const isContainer = (v: string): v is ContainerId => v === "tray" || isTier(v);
 const CONTAINERS: ReadonlyArray<ContainerId> = [...TIERS, "tray"];
 
 function Tabs() {
+	const { me } = useAuth();
+	const members = useApi<{ members: Array<Member> }>("/members").data?.members ?? [];
+	// Everyone else in the group who's joined (people who haven't can't rank anything yet).
+	const others = members.filter((m) => m.id !== me?.id && m.claimed && m.username);
 	return (
-		<nav aria-label="Tier lists" className={tabsClass}>
-			<NavLink to="/tiers" end className={tabClass}>
-				My tier list
-			</NavLink>
-			<NavLink to="/tiers/group" className={tabClass}>
-				Group average
-			</NavLink>
+		<nav aria-label="Tier lists" className="space-y-2">
+			<div className={tabsClass}>
+				<NavLink to="/tiers" end className={tabClass}>
+					My tier list
+				</NavLink>
+				<NavLink to="/tiers/group" className={tabClass}>
+					Group average
+				</NavLink>
+			</div>
+			{others.length > 0 && (
+				<div className="flex items-center gap-2 overflow-x-auto pb-1">
+					<span className="shrink-0 text-sm text-muted">Everyone's lists</span>
+					<ul className="flex gap-2">
+						{others.map((m) => (
+							<li key={m.id} className="shrink-0">
+								<NavLink
+									to={`/tiers/${m.username ?? m.id}`}
+									className={({ isActive }) =>
+										`flex min-h-10 items-center gap-1.5 rounded-full border py-1 pr-3 pl-1.5 text-sm font-medium ${isActive ? "border-gold bg-gold/15 text-gold" : "border-line bg-panel hover:border-zinc-500"}`
+									}
+								>
+									<Avatar id={m.id} emoji={m.emoji} className="text-xl" />
+									{m.displayName}
+								</NavLink>
+							</li>
+						))}
+					</ul>
+				</div>
+			)}
 		</nav>
 	);
 }

@@ -1,5 +1,6 @@
 import { InstallCard } from "../components/InstallCard.tsx";
 import { NotificationSettings } from "../components/Notifications.tsx";
+import { PresenceSettings } from "../presence.tsx";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { api } from "../api.ts";
@@ -46,6 +47,7 @@ export function Account() {
 				<InstallCard />
 			</div>
 			<NotificationSettings />
+			<PresenceSettings />
 			<Card>
 				<h2 className="mb-3 font-semibold">Change password</h2>
 				<form onSubmit={submit} className="max-w-sm space-y-4">

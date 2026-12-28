@@ -1,3 +1,4 @@
+import { noticeBadges } from "../push/events.ts";
 import type { PushEnv } from "../push/service.ts";
 import { collectFeed, flushPush } from "../push/service.ts";
 import { flushDiscord } from "./discord.ts";
@@ -11,7 +12,7 @@ import { awardBadges } from "./service.ts";
 export async function afterMutation(env: PushEnv, touched?: Array<number>): Promise<void> {
 	try {
 		if (touched && touched.length > 0) {
-			await awardBadges(env.DB, touched);
+			await noticeBadges(env.DB, await awardBadges(env.DB, touched));
 		}
 		await flushDiscord(env.DB);
 	} catch (error) {

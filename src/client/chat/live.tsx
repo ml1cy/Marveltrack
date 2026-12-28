@@ -1,5 +1,7 @@
-// One chat connection for the whole app: live messages for whichever thread is open, and the
-// unread count on the chat button. Lives in Layout, so it stays open across pages.
+// One live connection for the whole app: messages for whichever thread is open, the unread count
+// on the Chat tab, pop-up notices and online status (presence.tsx, Toasts.tsx). Lives in Layout,
+// so it stays open across pages. It tells the server "here" or "away" as the page is shown or
+// hidden, which is what online status goes by.
 
 import type { ReactNode } from "react";
 import {
@@ -45,6 +47,20 @@ export const useChatLive = () => useContext(ChatContext);
 function isChatEvent(v: unknown): v is ChatEvent {
 	if (typeof v !== "object" || v === null || !("type" in v)) {
 		return false;
+	}
+	if (v.type === "presence") {
+		return "id" in v && typeof v.id === "number" && "online" in v && typeof v.online === "boolean";
+	}
+	if (v.type === "notice") {
+		const n = "notice" in v ? v.notice : null;
+		return (
+			typeof n === "object" &&
+			n !== null &&
+			"title" in n &&
+			typeof n.title === "string" &&
+			"url" in n &&
+			typeof n.url === "string"
+		);
 	}
 	if (v.type === "read") {
 		return (
@@ -110,6 +126,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 			const ws = new WebSocket(`${scheme()}://${window.location.host}/api/chat/ws`);
 			socket = ws;
 			ws.addEventListener("open", () => {
+				// Online status: this page counts while it's on screen.
+				ws.send(document.visibilityState === "visible" ? "here" : "away");
 				failures = 0;
 				setConnected(true);
 				setEpoch((n) => n + 1);
@@ -131,7 +149,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 				for (const fn of listeners.current) {
 					fn(data);
 				}
-				refresh();
+				if (data.type === "message" || data.type === "update" || data.type === "read") {
+					refresh();
+				}
 			});
 			ws.addEventListener("close", () => {
 				if (socket === ws) {
@@ -155,7 +175,11 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 		}, 25_000);
 		// Phones freeze background tabs: reconnect straight away on coming back.
 		const onVisible = () => {
-			if (document.visibilityState !== "visible") {
+			const visible = document.visibilityState === "visible";
+			if (socket?.readyState === WebSocket.OPEN) {
+				socket.send(visible ? "here" : "away");
+			}
+			if (!visible) {
 				return;
 			}
 			refresh();

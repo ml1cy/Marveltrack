@@ -16,6 +16,7 @@ import { formatDateTime, Sheet } from "../components/items.tsx";
 import { Button, Card, ErrorNote, Heading, Pill, Spinner, inputClass } from "../components/ui.tsx";
 import { profilePath } from "../components/watch.tsx";
 import { useApi } from "../useApi.ts";
+import { Avatar, StatusLine } from "../presence.tsx";
 
 const message = (error: unknown, fallback: string) =>
 	error instanceof Error ? error.message : fallback;
@@ -395,15 +396,16 @@ function MemberRow({
 	const [open, setOpen] = useState(false);
 	return (
 		<li className="flex items-center gap-3 py-2">
-			<span className="text-2xl" aria-hidden>
-				{m.emoji}
-			</span>
+			<Avatar id={m.id} emoji={m.emoji} />
 			<Link to={profilePath(m)} className="mr-auto min-w-0 hover:underline">
 				<span className="block truncate font-medium">
 					{m.displayName}
 					{m.id === me ? " (you)" : ""}
 				</span>
-				{m.username && <span className="text-sm text-muted">@{m.username}</span>}
+				<span className="flex flex-wrap gap-x-2 text-sm text-muted">
+					{m.username && <span>@{m.username}</span>}
+					{m.id !== me && <StatusLine id={m.id} />}
+				</span>
 			</Link>
 			{m.groupRole === "admin" && <Pill tone="gold">Admin</Pill>}
 			{runs && (

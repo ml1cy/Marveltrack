@@ -13,6 +13,7 @@ import { Poster, ProgressRing, formatDate, formatHours } from "../components/wat
 const earnedDate = (ms: number) =>
 	new Date(ms).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 import { useApi } from "../useApi.ts";
+import { Avatar, StatusLine } from "../presence.tsx";
 
 export function Profile() {
 	const { user = "" } = useParams();
@@ -41,9 +42,12 @@ export function Profile() {
 	return (
 		<div className="space-y-4">
 			<header className="flex items-center gap-4">
-				<span className="text-6xl" aria-hidden>
-					{member.emoji}
-				</span>
+				<Avatar
+					id={member.id}
+					emoji={member.emoji}
+					className="text-6xl"
+					dot="size-4 ring-4 ring-ink"
+				/>
 				<div>
 					<h1 className="font-display text-4xl tracking-wide uppercase">{member.displayName}</h1>
 					<p className="text-sm text-muted">
@@ -55,6 +59,7 @@ export function Profile() {
 							</>
 						)}
 					</p>
+					{!isMe && <StatusLine id={member.id} className="block text-sm" />}
 					{isMe && (
 						<Link to="/account" className="text-sm text-gold underline">
 							Account settings
@@ -134,7 +139,7 @@ export function Profile() {
 				</Link>
 			</Card>
 
-			<Card>
+			<Card id="badges" className="scroll-mt-24">
 				<div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
 					<h2 className="text-base font-semibold">
 						Badges · {data.badges.length}/{BADGES.length}

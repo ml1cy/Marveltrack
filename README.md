@@ -95,7 +95,13 @@ To turn notifications on for the server, set a VAPID key once (it identifies the
 npm run --silent vapid | cf workers secrets update VAPID_KEY
 ```
 
-Until it's set, the Notifications section says they aren't set up. Replacing the key later turns notifications off on every device until each person turns them on again.
+Until it's set, the Notifications section says push isn't set up. Replacing the key later turns notifications off on every device until each person turns them on again.
+
+While the app is open, the same things pop up on screen instead, along with friends coming online after a while away and badges you earn. That works with push off too. Each kind can be turned off under Account → Notifications.
+
+## Online status
+
+A green dot shows who in your groups and friends has the app open, and "Active 5m ago" when they don't. Account → **Online status** hides yours; hiding it also hides everyone else's from you.
 
 ## Installing on a phone
 

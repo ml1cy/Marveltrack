@@ -39,6 +39,9 @@ export const users = sqliteTable("users", {
 	checklistHiddenAt: integer("checklist_hidden_at", { mode: "timestamp_ms" }),
 	// Which push notifications they want, JSON (see PUSH_KINDS); null = the defaults.
 	pushPrefs: text("push_prefs"),
+	// Online status: when they were last in the app, and whether they hide it.
+	lastSeenAt: integer("last_seen_at", { mode: "timestamp_ms" }),
+	presenceHidden: integer("presence_hidden", { mode: "boolean" }).notNull().default(false),
 	createdAt: createdAt(),
 });
 

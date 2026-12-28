@@ -16,7 +16,7 @@ import {
 	RSVP_CHOICES,
 	TIERS,
 	isFranchise,
-	PUSH_KINDS,
+	NOTICE_KINDS,
 } from "./api.ts";
 import type { Franchise } from "./api.ts";
 import { QUIZ_MODES, QUIZ_ROUNDS, QUIZ_SECONDS, QUIZ_SOURCES } from "./quiz.ts";
@@ -399,4 +399,6 @@ export const pushSubscribeSchema = z.object({
 
 export const pushEndpointSchema = z.object({ endpoint: z.string().max(2000) });
 
-export const pushPrefsSchema = z.partialRecord(z.enum(PUSH_KINDS), z.boolean());
+export const pushPrefsSchema = z.partialRecord(z.enum(NOTICE_KINDS), z.boolean());
+
+export const presenceSchema = z.object({ hidden: z.boolean() });

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import type { PushKind, PushPrefs, PushSettings } from "../../shared/api.ts";
-import { PUSH_KINDS } from "../../shared/api.ts";
+import type { NoticeKind, PushPrefs, PushSettings } from "../../shared/api.ts";
+import { NOTICE_KINDS } from "../../shared/api.ts";
 import { api } from "../api.ts";
 import { currentSubscription, permission, pushSupport, turnOff, turnOn } from "../push.ts";
 import { Button, Card, ErrorNote } from "./ui.tsx";
 
-const KIND: Record<PushKind, { label: string; hint: string }> = {
+const KIND: Record<NoticeKind, { label: string; hint: string }> = {
 	dms: { label: "Direct messages", hint: "When a friend messages you" },
 	threads: { label: "Discussions you follow", hint: "New posts, never the text, so no spoilers" },
 	crew: { label: "Group chat rooms", hint: "Every message in your groups' rooms" },
@@ -17,6 +17,11 @@ const KIND: Record<PushKind, { label: string; hint: string }> = {
 	quiz: { label: "Quiz invites", hint: "When someone opens a quiz lobby" },
 	releases: { label: "New releases", hint: "When something on the list comes out" },
 	friends: { label: "Friends and groups", hint: "Friend requests, and invitations to a group" },
+	online: {
+		label: "Friends coming online",
+		hint: "In the app only, when they've been away a while",
+	},
+	badges: { label: "Badges you earn", hint: "In the app only, the moment you earn one" },
 };
 
 type State = {
@@ -85,7 +90,7 @@ export function NotificationSettings() {
 		}
 	}
 
-	async function toggle(kind: PushKind, on: boolean) {
+	async function toggle(kind: NoticeKind, on: boolean) {
 		if (!settings) {
 			return;
 		}
@@ -109,7 +114,9 @@ export function NotificationSettings() {
 			</h2>
 			{loadError && <ErrorNote error={loadError} />}
 			{settings && !settings.enabled && (
-				<p className="text-sm text-muted">Notifications aren't set up on this server yet.</p>
+				<p className="text-sm text-muted">
+					Push notifications aren't set up on this server yet, but pop-ups in the app work.
+				</p>
 			)}
 			{settings?.enabled && (
 				<>
@@ -167,30 +174,6 @@ export function NotificationSettings() {
 						</p>
 					)}
 
-					<fieldset className="space-y-1">
-						<legend className="mb-1 text-sm font-semibold">
-							Tell me about <span className="font-normal text-muted">(on all your devices)</span>
-						</legend>
-						<ul className="grid gap-1 sm:grid-cols-2">
-							{PUSH_KINDS.map((kind) => (
-								<li key={kind}>
-									<label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-lg px-2 py-1.5 hover:bg-panel-2">
-										<input
-											type="checkbox"
-											className="mt-1 size-4 shrink-0 accent-hero"
-											checked={settings.prefs[kind]}
-											onChange={(e) => void toggle(kind, e.target.checked)}
-										/>
-										<span className="text-sm">
-											{KIND[kind].label}
-											<span className="block text-xs text-muted">{KIND[kind].hint}</span>
-										</span>
-									</label>
-								</li>
-							))}
-						</ul>
-					</fieldset>
-
 					{others.length > 0 && (
 						<div className="space-y-1">
 							<h3 className="text-sm font-semibold">Your other devices</h3>
@@ -221,6 +204,35 @@ export function NotificationSettings() {
 							</ul>
 						</div>
 					)}
+				</>
+			)}
+			{settings && (
+				<>
+					<fieldset className="space-y-1">
+						<legend className="mb-1 text-sm font-semibold">Tell me about</legend>
+						<p className="mb-1 text-sm text-muted">
+							Pops up while the app is open, and as a notification on devices where they're on.
+							These choices apply to all your devices.
+						</p>
+						<ul className="grid gap-1 sm:grid-cols-2">
+							{NOTICE_KINDS.map((kind) => (
+								<li key={kind}>
+									<label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-lg px-2 py-1.5 hover:bg-panel-2">
+										<input
+											type="checkbox"
+											className="mt-1 size-4 shrink-0 accent-hero"
+											checked={settings.prefs[kind]}
+											onChange={(e) => void toggle(kind, e.target.checked)}
+										/>
+										<span className="text-sm">
+											{KIND[kind].label}
+											<span className="block text-xs text-muted">{KIND[kind].hint}</span>
+										</span>
+									</label>
+								</li>
+							))}
+						</ul>
+					</fieldset>
 				</>
 			)}
 		</Card>

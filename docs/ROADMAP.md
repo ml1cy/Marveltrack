@@ -41,6 +41,10 @@ Web Push on every device a member turns it on for: direct messages, followed dis
 
 Five tabs (Home, Browse, Crew, Chat, You) instead of seven, with a Crew page and a You page that list everything in one place, a back button on every inner page, and a sidebar on computers. The app detects iPhone, Android and desktop and follows each one's conventions, fixes the installed iPhone app's header under the status bar and fields that zoomed when tapped, and adds pull-to-refresh to the installed app.
 
+## Done: online status and pop-ups
+
+Green dots and "last active" for your groups and friends (with a switch to hide yours), and pop-ups in the app for everything push covers, friends coming online and badges you earn. Everyone's tier lists are one tap away from the tier list pages again.
+
 ## Next up
 
 | Feature                              | Why                                                                                                            | Size |

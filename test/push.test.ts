@@ -336,7 +336,7 @@ describe("push delivery", () => {
 				kind: "dms",
 				title: "Ijaz 🥷🏿",
 				body: "Watching Loki tonight?",
-				url: `/chat/messages/${adminId}`,
+				url: "/chat/messages/ijaz",
 				tag: `dm:${Math.min(adminId, lucasId)}:${Math.max(adminId, lucasId)}`,
 			},
 		]);
